@@ -1,3 +1,5 @@
+<<-- if you like it leave a star 🌟 -->
+
 # 🎵 Linus Music Player — The Aesthetic Self-Hosted Listening Sanctuary
 
 <div align="center">

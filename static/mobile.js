@@ -1474,6 +1474,53 @@
   }
 
   // =========================================================================
+  // Mobile Website Fullscreen Toggle
+  // =========================================================================
+  function initMobileFullscreen() {
+    const fsBtn = document.getElementById('mobile-site-fullscreen-btn');
+    if (!fsBtn) return;
+
+    const isFs = () => Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement
+    );
+
+    const syncFsButton = () => {
+      const active = isFs();
+      fsBtn.classList.toggle('active', active);
+      fsBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      fsBtn.setAttribute('aria-label', active ? 'Exit Fullscreen' : 'Enter Fullscreen');
+      fsBtn.innerHTML = active
+        ? '<i class="ph ph-corners-in" aria-hidden="true"></i>'
+        : '<i class="ph ph-corners-out" aria-hidden="true"></i>';
+    };
+
+    fsBtn.addEventListener('click', () => {
+      haptic(8);
+      if (isFs()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+        showToast('Exited fullscreen');
+      } else {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+        if (req) {
+          Promise.resolve(req.call(el)).catch(() => showToast('Fullscreen not supported on this browser'));
+        } else {
+          showToast('Use "Add to Home Screen" for fullscreen mode');
+        }
+      }
+      setTimeout(syncFsButton, 100);
+    });
+
+    document.addEventListener('fullscreenchange', syncFsButton);
+    document.addEventListener('webkitfullscreenchange', syncFsButton);
+    syncFsButton();
+  }
+
+  // =========================================================================
   // Initialization
   // =========================================================================
   window.addEventListener('DOMContentLoaded', () => {
@@ -1485,6 +1532,7 @@
     initLyricsEngine();
     initSleepTimer();
     initQueueSheet();
+    initMobileFullscreen();
   });
 
 })();

@@ -221,8 +221,8 @@
     {
       id: 'fs-true',
       category: 'modes',
-      title: 'Toggle True Browser Fullscreen (F11)',
-      subtitle: 'Hide address bar and browser tabs for pure music immersion',
+      title: 'Toggle Website Fullscreen (Shift+F / F11)',
+      subtitle: 'Open the entire Linus website in true browser fullscreen mode',
       icon: 'ph-bold ph-corners-out',
       color: '#94a3b8',
       badge: 'System',

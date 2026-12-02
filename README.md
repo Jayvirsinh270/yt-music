@@ -19,7 +19,7 @@
   <strong>Your private, high-fidelity music cloud. Seamlessly blends local audio libraries with online YouTube streaming, real-time synchronized karaoke lyrics, audiophile DSP effects, and intelligent recommendations.</strong>
 </p>
 
-[Screenshots](#-screenshots--demo) •
+[Screenshots](#-screenshots--demo) 
 [Key Features](#-key-features) •
 [Quick Start](#-quick-start) •
 [Docker Deployment](#-docker-deployment) •

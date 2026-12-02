@@ -16,7 +16,7 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-brightgreen.svg?style=for-the-badge)](CONTRIBUTING.md)
 
 <p align="center">
-  <strong>Your private, high-fidelity music cloud. Seamlessly blends local audio libraries with online YouTube streaming, real-time synchronized karaoke lyrics, audiophile DSP effects, and intelligent mood-based discovery.</strong>
+  <strong>Your private, high-fidelity music cloud. Seamlessly blends local audio libraries with online YouTube streaming, real-time synchronized karaoke lyrics, audiophile DSP effects, and intelligent recommendations.</strong>
 </p>
 
 [Screenshots](#-screenshots--demo) •
@@ -35,7 +35,7 @@
 
 ## 🌟 Overview
 
-**Linus** is an all-in-one, privacy-respecting, self-hosted music sanctuary built for audiophiles and casual listeners alike. Combining a responsive Glassmorphic web frontend, a robust Python/Flask media proxy engine, and a native Flutter companion app, Linus delivers a premium streaming experience that rivals commercial platforms like Spotify and Apple Music—with zero tracking, zero subscription fees, and complete ownership of your music.
+**Linus** is an all-in-one, privacy-respecting, self-hosted music sanctuary built for audiophiles and casual listeners alike. Combining a responsive Glassmorphic web frontend, a robust Python/Flask media backend, and a Flutter Android companion, Linus brings your local library and online music discovery together in one place.
 
 Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Linus turns your personal storage into an intelligent, feature-packed listening hub.
 
@@ -79,6 +79,7 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 * **Auto-DJ Beat-Matched Crossfader:** Intelligent transition blending with automatic BPM estimation and equal-power smooth volume ramps.
 * **10-Band Graphic Equalizer:** Studio-grade parametric bands with audiophile presets (Bass Boost, Acoustic, Vocal Clarity, Electronic, Flat).
 * **Smart Gain Normalization:** Dynamic range compression and ReplayGain-style loudness leveling to avoid volume jolts across different tracks.
+* **Pro DJ Studio:** Dual decks, BPM detection and sync, pitch bending, 3-band EQ, filter sweeps, hot cues, beat loops, crossfader, recording, and MIDI controller support.
 
 ### 🌐 Hybrid Streaming & Media Downloader
 * **Unified Music Catalog:** Browse local audio files and search YouTube’s worldwide catalog within a unified interface.
@@ -101,6 +102,9 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 
 ### 🎨 Atmospheric Theme Studio & Cinema Mode
 * **6 Curated Atmospheric Vibes:** *Lo-Fi Cozy*, *Cyber Ecstatic*, *Sunset Sakura*, *Emerald Forest*, *Midnight Ocean*, and *Titanium Noir*.
+* **Live Video Wallpapers:** Set animated atmosphere loops—such as lo-fi rain, fireplace, or ocean scenes—as the player background.
+* **Photo Wallpapers & Slideshow:** Browse the built-in wallpaper gallery, upload a custom photo or video, or select a local image folder for a crossfading slideshow.
+* **Wallpaper Customization:** Adjust visual styling such as dimming, blur, transparency, and lighting effects in Theme Studio.
 * **Cozy Mode:** Transform your listening session with crackling vinyl fireplace ambiance and rain soundscapes.
 * **Ambient Soundscape Mixer:** Layer gentle rain, ocean waves, autumn wind, and fireplace sounds with an integrated sleep timer.
 * **Cinema Fullscreen Player:** 5 reactive visualizer modes (*Stage*, *Vinyl Record*, *Retro 90s Cassette*, *Breathing Halo*, *Clean Minimal*).
@@ -218,11 +222,17 @@ http://127.0.0.1:5000
 
 > **Tip (LAN Sharing):** Run `python main.py --lan` to automatically bind to `0.0.0.0` and broadcast access to any phone, tablet, or laptop on your local Wi-Fi.
 
+### ✨ Tips for Your First Listening Session
+- Open **Theme Studio / Customizer** to try live video backgrounds, choose a photo wallpaper, upload your own image or video, or set up a local-folder wallpaper slideshow. Press <kbd>Alt</kbd> + <kbd>W</kbd> to advance the slideshow.
+- Open the **Audio Suite / EQ** to tune the 10-band equalizer or try a sound preset; explore the DSP tools for spatial audio and karaoke effects.
+- Launch **DJ Studio** from the sidebar to try its dual decks, beat sync, crossfader, and other mixing tools.
+- In **Cinema Mode**, switch between Stage, Vinyl, Retro, Halo, and Clean views for a fullscreen listening experience.
+
 ---
 
 ## 🐳 Docker Deployment
 
-Run Linus in an isolated container with persistent volumes for libraries, caches, and databases. Multi-architecture images (`linux/amd64` and `linux/arm64` for Raspberry Pi / ARM servers) are published automatically to GitHub Container Registry.
+Run Linus in an isolated container with persistent volumes for libraries, caches, and databases. Multi-architecture images (`linux/amd64` and `linux/arm64` for Raspberry Pi / ARM servers) are published to GitHub Container Registry.
 
 ### Option A: Prebuilt Image from GHCR (Fastest)
 
@@ -369,6 +379,7 @@ Navigate and control playback instantly from anywhere in the app:
 | <kbd>F</kbd> | Favorite current track / Toggle Fullscreen Player |
 | <kbd>V</kbd> | Cycle Fullscreen Visualizer Mode |
 | <kbd>1</kbd> – <kbd>5</kbd> | Direct visualizer mode switch (Stage, Vinyl, Retro, Halo, Clean) |
+| <kbd>Alt</kbd> + <kbd>W</kbd> | Advance to the next wallpaper in the folder slideshow |
 | <kbd>Esc</kbd> | Close active modals, Cinema HUD, or Sidebar |
 
 ---

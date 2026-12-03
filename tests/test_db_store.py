@@ -420,6 +420,20 @@ class TestOnlineTracksMetadata(unittest.TestCase):
         self.assertEqual(track["video_id"], "test_online_vid_123")
         self.assertTrue(track["is_online"])
 
+    def test_save_state_dict_deletes_removed_playlists_and_preserves_history_order(self):
+        import db_store
+        db_store.create_playlist("KeepMe")
+        db_store.create_playlist("DeleteMe")
+        state = db_store.get_state()
+        state["playlists"] = {"KeepMe": ["t1"]}
+        state["history"] = ["newest", "middle", "oldest"]
+        db_store.save_state_dict(state)
+
+        reloaded = db_store.get_state()
+        self.assertIn("KeepMe", reloaded["playlists"])
+        self.assertNotIn("DeleteMe", reloaded["playlists"])
+        self.assertEqual(reloaded["history"][:3], ["newest", "middle", "oldest"])
+
 
 if __name__ == "__main__":
     unittest.main()

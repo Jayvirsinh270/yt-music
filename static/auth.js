@@ -17,26 +17,18 @@ window.LinusAuth = (() => {
   const logoutBtn = document.getElementById('pin-logout-btn');
   const statusMsg = document.getElementById('pin-settings-status');
 
-  function getStoredToken() {
-    return localStorage.getItem(STORAGE_KEY) || '';
-  }
+  let _wasLocked = false;
 
-  function setStoredToken(token) {
-    if (token) {
-      localStorage.setItem(STORAGE_KEY, token);
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  }
+  // Purge any legacy localStorage session tokens (auth now relies on HttpOnly cookie)
+  try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
 
   // Check auth requirement on load
   async function checkAuthStatus() {
     try {
-      const token = getStoredToken();
-      const headers = token ? { 'X-Linus-Token': token } : {};
-      const res = await fetch('/api/auth/status', { headers }).then(r => r.json());
+      const res = await fetch('/api/auth/status', { credentials: 'same-origin' }).then(r => r.json());
 
       if (res.auth_required && !res.authenticated) {
+        _wasLocked = true;
         showLockOverlay();
       } else {
         hideLockOverlay();
@@ -69,15 +61,19 @@ window.LinusAuth = (() => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pin })
       });
       const data = await res.json();
 
-      if (res.ok && data.token) {
-        setStoredToken(data.token);
+      if (res.ok && data.authenticated) {
         hideLockOverlay();
         window.showToast?.('🔓 Linus Unlocked');
+        if (_wasLocked) {
+          _wasLocked = false;
+          window.location.reload();
+        }
       } else {
         if (errorMsg) {
           errorMsg.textContent = data.message || 'Incorrect passcode. Try again.';
@@ -101,19 +97,15 @@ window.LinusAuth = (() => {
     const newPin = (newPinInput?.value || '').trim();
 
     try {
-      const token = getStoredToken();
       const res = await fetch('/api/auth/set-pin', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Linus-Token': token
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ old_pin: currentPin, new_pin: newPin })
       });
       const data = await res.json();
 
       if (res.ok) {
-        setStoredToken(data.token || '');
         if (statusMsg) {
           statusMsg.style.color = '#10b981';
           statusMsg.textContent = newPin ? '✅ Passcode enabled.' : '✅ Passcode removed.';
@@ -137,11 +129,12 @@ window.LinusAuth = (() => {
   }
 
   async function handleLogout() {
-    setStoredToken('');
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch (e) {}
     settingsDialog?.close();
+    _wasLocked = true;
     showLockOverlay();
   }
 

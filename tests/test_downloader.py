@@ -188,12 +188,19 @@ class TestGetStreamCacheInfo(unittest.TestCase):
 
 
     def test_ffmpeg_detection_and_options(self):
-        """Verify find_ffmpeg_dir finds FFmpeg and injects ffmpeg_location into yt-dlp options."""
-        f_dir = downloader.find_ffmpeg_dir()
-        self.assertIsNotNone(f_dir)
-        opts = downloader.get_youtube_base_opts()
-        self.assertIn("ffmpeg_location", opts)
-        self.assertEqual(opts["ffmpeg_location"], str(f_dir))
+        """Verify find_ffmpeg_dir resolves FFMPEG_LOCATION and injects ffmpeg_location into yt-dlp options."""
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "ffmpeg.exe").write_bytes(b"")
+            (Path(tmp) / "ffmpeg").write_bytes(b"")
+            with patch.object(downloader, "_FFMPEG_DIR", None), \
+                 patch.dict(os.environ, {"FFMPEG_LOCATION": tmp}, clear=False):
+                f_dir = downloader.find_ffmpeg_dir()
+                self.assertEqual(f_dir, Path(tmp))
+                opts = downloader.get_youtube_base_opts()
+                self.assertIn("ffmpeg_location", opts)
+                self.assertEqual(opts["ffmpeg_location"], tmp)
 
     def test_build_video_opts_max_quality_and_metadata(self):
         """Verify video opts prioritize bestvideo*+bestaudio without format gating and include thumbnail/metadata."""
@@ -226,6 +233,13 @@ class TestGetStreamCacheInfo(unittest.TestCase):
         self.assertIn("FFmpegThumbnailsConvertor", pp_keys)
         self.assertIn("EmbedThumbnail", pp_keys)
         self.assertIn("FFmpegMetadata", pp_keys)
+
+    def test_sanitize_video_id_rejects_traversal(self):
+        """Verify _sanitize_video_id rejects path traversal and accepts valid YouTube IDs."""
+        self.assertEqual(downloader._sanitize_video_id("yt:dQw4w9WgXcQ"), "dQw4w9WgXcQ")
+        self.assertIsNone(downloader._sanitize_video_id("../../etc/passwd"))
+        self.assertIsNone(downloader._sanitize_video_id("..\\secret"))
+        self.assertIsNone(downloader._sanitize_video_id("abc"))
 
 
 if __name__ == "__main__":

@@ -102,3 +102,15 @@ def test_sidecar_artwork_extraction(tmp_path):
     assert mime == "image/webp"
 
 
+@patch("metadata_enricher.requests.get")
+def test_query_itunes_preserves_dot_in_title(mock_get):
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {"results": []}
+    mock_get.return_value = mock_resp
+
+    me.query_itunes_metadata("Mr. Brightside", "The Killers")
+    called_url = mock_get.call_args.args[0]
+    assert "Mr.%20Brightside" in called_url or "Mr.+Brightside" in called_url
+
+

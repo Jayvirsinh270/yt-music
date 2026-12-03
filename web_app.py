@@ -1,9 +1,16 @@
 import base64
+import ipaddress
 import json
+import logging
 import re
+import socket
+import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
+
+import requests as req
 
 try:
     import mutagen
@@ -56,9 +63,6 @@ AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mkv", ".mov", ".avi"}
 ALL_MEDIA_EXTENSIONS = AUDIO_EXTENSIONS | VIDEO_EXTENSIONS
 
-import logging
-import sys
-
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -66,14 +70,126 @@ logging.basicConfig(
     stream=sys.stdout,
 )
 logging.getLogger("werkzeug").setLevel(logging.INFO)
+logger = logging.getLogger("linus.web")
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB max upload
+
+
+_APPROVED_WALLPAPER_DIRS_LOCK = threading.Lock()
+_APPROVED_WALLPAPER_DIRS: set[Path] = {
+    (ROOT / "static" / "wallpapers").resolve(),
+    (ROOT / "static" / "live_wallpapers").resolve(),
+}
+
+
+def _is_blocked_system_dir(resolved: Path) -> bool:
+    """Blocks root drives and core OS system directories."""
+    return resolved == Path(resolved.anchor) or (
+        resolved.name.lower() in ("windows", "system32", "etc", "sys", "proc", "boot", "root")
+        and (resolved.parent == Path(resolved.anchor) or resolved.parent.name.lower() == "windows")
+    )
+
+
+def _register_wallpaper_dir(folder: Path):
+    with _APPROVED_WALLPAPER_DIRS_LOCK:
+        _APPROVED_WALLPAPER_DIRS.add(folder.resolve())
+
+
+def _is_safe_wallpaper_path(path: Path) -> bool:
+    """Allows wallpaper file reads only inside approved wallpaper directories or library folders."""
+    try:
+        resolved = path.resolve()
+        if not resolved.is_file():
+            return False
+        with _APPROVED_WALLPAPER_DIRS_LOCK:
+            roots = list(_APPROVED_WALLPAPER_DIRS)
+        try:
+            roots.extend(Path(r).expanduser().resolve() for r in load_state().get("library_folders", []))
+        except Exception:
+            pass
+        for root in roots:
+            try:
+                resolved.relative_to(root)
+                return True
+            except ValueError:
+                continue
+        return False
+    except Exception:
+        return False
+
+
+def _is_safe_external_url(url: str) -> tuple[bool, str]:
+    """Validates external URLs against SSRF (scheme, localhost, private/link-local IPs)."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except Exception:
+        return False, "Invalid URL."
+    if parsed.scheme not in ("http", "https"):
+        return False, "Invalid URL scheme."
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
+        return False, "Local or internal hostnames are not allowed."
+
+    def _bad_ip(ip_obj) -> bool:
+        return (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        )
+
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if _bad_ip(ip_obj):
+            return False, "Private or reserved IP addresses are not allowed."
+        return True, ""
+    except ValueError:
+        pass
+
+    try:
+        infos = socket.getaddrinfo(host, None)
+        for info in infos:
+            addr = info[4][0].split("%")[0]
+            try:
+                if _bad_ip(ipaddress.ip_address(addr)):
+                    return False, "Host resolves to a private or reserved IP address."
+            except ValueError:
+                continue
+    except socket.gaierror:
+        # Allow DNS resolution errors to surface naturally at request time (e.g. offline/mocked tests)
+        pass
+    return True, ""
+
+
+_PUBLIC_AUTH_EXEMPT_PATHS = {
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/login",
+    "/api/auth/logout",
+}
 
 
 @app.before_request
 def _log_start_time():
     request._start_time = time.time()
+
+    # Enforce passcode session authentication globally across API and media routes
+    if request.path.startswith("/api/") or request.path.startswith("/media/"):
+        if request.path in _PUBLIC_AUTH_EXEMPT_PATHS:
+            return None
+        if auth_svc.is_auth_required():
+            token = request.headers.get("X-Linus-Token") or request.cookies.get("linus_auth_token", "")
+            if not auth_svc.validate_session_token(token):
+                return jsonify({
+                    "status": "error",
+                    "error": "Unauthorized",
+                    "message": "Authentication required.",
+                    "auth_required": True,
+                }), 401
 
 
 @app.after_request
@@ -149,14 +265,6 @@ def library():
     })
 
 
-_scan_state = {
-    "scanning": False,
-    "count": 0,
-    "started_at": 0.0,
-    "finished_at": 0.0,
-    "duration": 0.0,
-    "error": None
-}
 @app.post("/api/rescan")
 def rescan_library():
     """Triggers an async (default) or sync library rescan."""
@@ -535,6 +643,8 @@ def edit_track():
     path = Path(track_id)
     if not path.exists():
         return jsonify({"error": "Track file not found on disk."}), 404
+    if not is_safe_media_path(path):
+        return jsonify({"error": "Access denied."}), 403
 
     title = data.get("title", "").strip()
     artist = data.get("artist", "").strip()
@@ -553,7 +663,9 @@ def edit_track():
         except Exception:
             artwork_bytes = None
 
-    update_track_tags(path, title, artist, album, artwork_bytes=artwork_bytes, mime=mime)
+    ok = update_track_tags(path, title, artist, album, artwork_bytes=artwork_bytes, mime=mime)
+    if not ok:
+        return jsonify({"error": "Failed to update tags or unsupported media format."}), 400
 
     # Update category in state
     state = load_state()
@@ -696,7 +808,6 @@ def download_status(job_id):
     # When done, attach refreshed library data
     if job["status"] == "done":
         tracks = scan_library()
-        categories = sorted({t["category"] for t in tracks if t["category"]})
 
         # Save category for matching tracks if category was supplied
         if job.get("category") and job.get("filename"):
@@ -707,8 +818,9 @@ def download_status(job_id):
                     cats[track["id"]] = job["category"]
             save_state(state)
             # Re-scan to apply
-            tracks = scan_library()
+            tracks = scan_library(force=True)
 
+        categories = sorted({t["category"] for t in tracks if t["category"]})
         response["tracks"] = tracks
         response["state"] = load_state()
         response["metadata"] = metadata_status()
@@ -923,15 +1035,20 @@ def align_lyrics_endpoint():
             if cached_path and cached_path.exists():
                 audio_path = str(cached_path)
     else:
-        # Local file path
+        # Local file path (must pass media path safety guard)
         p = Path(track_id)
         if p.exists():
+            if not is_safe_media_path(p):
+                return jsonify({"error": "Access denied."}), 403
             audio_path = str(p.resolve())
         elif (DOWNLOADS / track_id).exists():
-            audio_path = str((DOWNLOADS / track_id).resolve())
+            cand = DOWNLOADS / track_id
+            if not is_safe_media_path(cand):
+                return jsonify({"error": "Access denied."}), 403
+            audio_path = str(cand.resolve())
         else:
             track = find_track(track_id)
-            if track and Path(track.get("id", "")).exists():
+            if track and Path(track.get("id", "")).exists() and is_safe_media_path(Path(track["id"])):
                 audio_path = str(Path(track["id"]).resolve())
 
     if not audio_path:
@@ -1387,6 +1504,33 @@ def api_get_album_details(album_name):
 import auth_service as auth_svc
 
 
+_AUTH_FAIL_LOCK = threading.Lock()
+_AUTH_FAILURES: dict[str, list[float]] = {}
+_AUTH_MAX_FAILS = 10
+_AUTH_WINDOW_SECONDS = 60.0
+
+
+def _is_login_rate_limited(client_ip: str) -> bool:
+    now = time.time()
+    with _AUTH_FAIL_LOCK:
+        recent = [t for t in _AUTH_FAILURES.get(client_ip, []) if now - t < _AUTH_WINDOW_SECONDS]
+        _AUTH_FAILURES[client_ip] = recent
+        return len(recent) >= _AUTH_MAX_FAILS
+
+
+def _record_login_failure(client_ip: str):
+    now = time.time()
+    with _AUTH_FAIL_LOCK:
+        recent = [t for t in _AUTH_FAILURES.get(client_ip, []) if now - t < _AUTH_WINDOW_SECONDS]
+        recent.append(now)
+        _AUTH_FAILURES[client_ip] = recent
+
+
+def _clear_login_failures(client_ip: str):
+    with _AUTH_FAIL_LOCK:
+        _AUTH_FAILURES.pop(client_ip, None)
+
+
 @app.get("/api/auth/status")
 def api_auth_status():
     """Checks whether passcode protection is enabled and if caller is authenticated."""
@@ -1402,14 +1546,20 @@ def api_auth_status():
 @app.post("/api/auth/login")
 def api_auth_login():
     """Validates passcode and returns a session token."""
+    client_ip = request.remote_addr or "unknown"
+    if _is_login_rate_limited(client_ip):
+        return jsonify({"status": "error", "message": "Too many failed attempts. Try again shortly."}), 429
+
     body = request.get_json(silent=True) or {}
-    pin = body.get("pin", "").strip()
+    pin = str(body.get("pin", "")).strip()
     if not auth_svc.verify_passcode(pin):
+        _record_login_failure(client_ip)
         return jsonify({"status": "error", "message": "Invalid passcode."}), 401
 
+    _clear_login_failures(client_ip)
     token = auth_svc.generate_session_token()
     resp = jsonify({"status": "success", "token": token, "authenticated": True})
-    resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=False, samesite="Lax")
+    resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=True, samesite="Lax")
     return resp
 
 
@@ -1421,8 +1571,8 @@ def api_auth_set_pin():
         return jsonify({"status": "error", "message": "Unauthorized"}), 401
 
     body = request.get_json(silent=True) or {}
-    new_pin = body.get("new_pin", "").strip()
-    old_pin = body.get("old_pin", "").strip()
+    new_pin = str(body.get("new_pin", "")).strip()
+    old_pin = str(body.get("old_pin", "")).strip()
 
     ok, msg = auth_svc.set_passcode(new_pin, old_pin)
     if not ok:
@@ -1431,7 +1581,7 @@ def api_auth_set_pin():
     token = auth_svc.generate_session_token() if new_pin else ""
     resp = jsonify({"status": "success", "message": msg, "token": token})
     if token:
-        resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=False, samesite="Lax")
+        resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=True, samesite="Lax")
     else:
         resp.delete_cookie("linus_auth_token")
     return resp
@@ -1521,12 +1671,12 @@ def fetch_wallpaper_url():
     url = request.args.get("url", "").strip()
     if not url:
         return jsonify({"error": "Missing url parameter"}), 400
-    
-    import urllib.parse
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        return jsonify({"error": "Invalid URL scheme"}), 400
 
+    safe_ok, safe_err = _is_safe_external_url(url)
+    if not safe_ok:
+        return jsonify({"error": safe_err}), 400
+
+    parsed = urllib.parse.urlparse(url)
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.9",
@@ -1535,14 +1685,37 @@ def fetch_wallpaper_url():
     }
 
     try:
-        upstream = req.get(url, headers=headers, timeout=25)
-        if upstream.status_code >= 400:
-            return jsonify({"error": f"Upstream error {upstream.status_code}"}), upstream.status_code
+        max_bytes = 15 * 1024 * 1024  # 15 MB cap
+        upstream = req.get(url, headers=headers, timeout=25, allow_redirects=False, stream=True)
+        try:
+            if upstream.status_code in (301, 302, 303, 307, 308):
+                redir = upstream.headers.get("Location", "")
+                redir_url = urllib.parse.urljoin(url, redir)
+                ok_redir, err_redir = _is_safe_external_url(redir_url)
+                if not ok_redir:
+                    return jsonify({"error": err_redir}), 400
+                upstream.close()
+                upstream = req.get(redir_url, headers=headers, timeout=25, allow_redirects=False, stream=True)
 
-        content_type = upstream.headers.get("Content-Type", "image/jpeg")
-        resp = Response(upstream.content, status=200, content_type=content_type)
+            if upstream.status_code >= 400:
+                return jsonify({"error": f"Upstream error {upstream.status_code}"}), upstream.status_code
+
+            content_type = upstream.headers.get("Content-Type", "image/jpeg")
+            chunks = []
+            total = 0
+            for chunk in upstream.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    return jsonify({"error": "Remote wallpaper exceeds 15 MB limit."}), 413
+                chunks.append(chunk)
+            body = b"".join(chunks) if chunks else getattr(upstream, "content", b"")
+        finally:
+            upstream.close()
+
+        resp = Response(body, status=200, content_type=content_type)
         resp.headers["Cache-Control"] = "public, max-age=86400"
-        resp.headers["Access-Control-Allow-Origin"] = "*"
         return resp
     except Exception as e:
         return jsonify({"error": str(e)}), 502
@@ -1591,6 +1764,8 @@ def scan_wallpaper_folder():
     p = Path(folder_path).expanduser().resolve()
     if not p.exists() or not p.is_dir():
         return jsonify({"error": f"Folder not found or is not a directory: {folder_path}"}), 404
+    if _is_blocked_system_dir(p):
+        return jsonify({"error": "Cannot scan root drive or system directory directly."}), 400
 
     valid_exts = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"}
     image_files = []
@@ -1608,6 +1783,8 @@ def scan_wallpaper_folder():
 
     if not image_files:
         return jsonify({"error": "No image files (.jpg, .png, .webp, .gif) found in this folder."}), 404
+
+    _register_wallpaper_dir(p)
 
     return jsonify({
         "status": "success",
@@ -1632,6 +1809,9 @@ def get_local_wallpaper_file():
     valid_exts = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"}
     if p.suffix.lower() not in valid_exts:
         return jsonify({"error": "Invalid file type"}), 400
+
+    if not _is_safe_wallpaper_path(p):
+        return jsonify({"error": "Access denied."}), 403
 
     mime_types = {
         ".jpg": "image/jpeg",

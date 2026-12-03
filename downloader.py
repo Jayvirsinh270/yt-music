@@ -10,15 +10,50 @@ Supported video qualities: 144p, 240p, 360p, 480p, 720p, 1080p, 1440p, 2160p (4K
 Downloads run in background threads; progress is tracked per job.
 """
 
+import ipaddress
 import json
+import re
 import socket
 import threading
 import time
+import urllib.parse
 import uuid
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import requests
 import db_store as db
+
+_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
+
+
+def _sanitize_video_id(video_id: str) -> str | None:
+    """Validates a YouTube video_id to prevent path traversal, glob injection, and URL injection."""
+    if not video_id:
+        return None
+    clean_id = str(video_id).replace("yt:", "").strip()
+    if not _VIDEO_ID_RE.fullmatch(clean_id):
+        return None
+    return clean_id
+
+
+def _is_safe_download_url(url: str) -> bool:
+    """Rejects non-http(s) schemes and private/loopback/internal hosts."""
+    try:
+        parsed = urllib.parse.urlparse((url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_unspecified:
+            return False
+    except ValueError:
+        pass
+    return True
 
 # Force IPv4 socket resolution globally to eliminate 20-40s Windows dual-stack IPv6 connection timeouts
 try:
@@ -404,16 +439,22 @@ def _worker(job_id: str, url: str, ydl_opts: dict):
         with _lock:
             job = _jobs.get(job_id)
             if job:
-                job["status"]      = "done"
-                job["percent"]     = 100.0
+                if job.get("cancel_flag") or job.get("status") == "cancelled":
+                    job["status"] = "cancelled"
+                else:
+                    job["status"] = "done"
+                    job["percent"] = 100.0
                 job["finished_at"] = time.time()
 
     except Exception as exc:
         with _lock:
             job = _jobs.get(job_id)
             if job:
-                job["status"]      = "error"
-                job["error"]       = str(exc)
+                if job.get("cancel_flag") or job.get("status") == "cancelled":
+                    job["status"] = "cancelled"
+                else:
+                    job["status"] = "error"
+                    job["error"] = str(exc)
                 job["finished_at"] = time.time()
 
 
@@ -442,6 +483,9 @@ def start_download(url: str, opts: dict) -> str:
         quality    : kbps for audio | pixel height for video (or "best")
         category   : free-text tag
     """
+    if not _is_safe_download_url(url):
+        raise ValueError("Invalid or unsafe download URL.")
+
     job_id     = _new_job(url, opts)
     media_type = opts.get("media_type", "audio")
     fmt        = opts.get("format", "mp3").lower()
@@ -623,11 +667,12 @@ def search_youtube(query: str, limit: int = 12, offset: int = 0) -> list[dict]:
         db.set_search_cache(cache_key, innertube_results)
         return innertube_results[offset:total_needed]
 
-    # 3. Tier 3: Fetch from YouTube via warm yt-dlp session
+    # 3. Tier 3: Fetch from YouTube via warm yt-dlp session (serialized via _search_ydl_lock)
     try:
-        ydl = _get_search_ydl()
         fetch_count = max(total_needed, 20)  # Prefetch slightly more to power pagination
-        info = ydl.extract_info(f"ytsearch{fetch_count}:{query.strip()}", download=False)
+        with _search_ydl_lock:
+            ydl = _get_search_ydl()
+            info = ydl.extract_info(f"ytsearch{fetch_count}:{query.strip()}", download=False)
         entries = info.get("entries") or []
         results = []
         for e in entries:
@@ -680,14 +725,20 @@ def get_cached_audio_file(video_id: str) -> tuple[Path, str] | None:
     Checks if an audio stream for video_id is already cached on disk and valid (>50KB).
     Returns (Path, mime_type) if found, otherwise None.
     """
-    if not video_id:
+    clean_id = _sanitize_video_id(video_id)
+    if not clean_id:
         return None
-    clean_id = video_id.replace("yt:", "").strip()
     if not STREAM_CACHE_DIR.exists():
         return None
 
+    cache_root = STREAM_CACHE_DIR.resolve()
     for p in STREAM_CACHE_DIR.glob(f"{clean_id}.*"):
         if p.name.endswith(".part") or p.name.endswith(".json"):
+            continue
+        try:
+            if not p.resolve().is_relative_to(cache_root):
+                continue
+        except Exception:
             continue
         if p.is_file() and p.stat().st_size > 50000:
             meta_path = STREAM_CACHE_DIR / f"{clean_id}.json"
@@ -794,25 +845,29 @@ def cache_stream_audio(video_id: str, background: bool = True) -> Path | None:
     If background=True, runs asynchronously in a daemon thread pool (max 2 concurrent).
     Returns Path to cached file if already cached or downloaded, else None.
     """
-    if not video_id:
+    clean_id = _sanitize_video_id(video_id)
+    if not clean_id:
         return None
-    clean_id = video_id.replace("yt:", "").strip()
 
     cached = get_cached_audio_file(clean_id)
     if cached:
         return cached[0]
 
+    wait_event: threading.Event | None = None
     with _stream_download_lock:
         if clean_id in _active_stream_downloads:
-            event = _active_stream_downloads[clean_id]
             if background:
                 return None
-            event.wait(timeout=25)
-            c = get_cached_audio_file(clean_id)
-            return c[0] if c else None
+            wait_event = _active_stream_downloads[clean_id]
+        else:
+            done_event = threading.Event()
+            _active_stream_downloads[clean_id] = done_event
 
-        done_event = threading.Event()
-        _active_stream_downloads[clean_id] = done_event
+    # Wait outside _stream_download_lock so _worker can acquire the lock and signal done_event
+    if wait_event is not None:
+        wait_event.wait(timeout=25)
+        c = get_cached_audio_file(clean_id)
+        return c[0] if c else None
 
     def _worker():
         part_file = None
@@ -822,10 +877,14 @@ def cache_stream_audio(video_id: str, background: bool = True) -> Path | None:
             if not stream_info or not stream_info.get("url"):
                 return
 
-            ext = stream_info.get("ext", "m4a")
-            target_file = STREAM_CACHE_DIR / f"{clean_id}.{ext}"
-            part_file = STREAM_CACHE_DIR / f"{clean_id}.{ext}.part"
-            meta_file = STREAM_CACHE_DIR / f"{clean_id}.json"
+            raw_ext = re.sub(r"[^a-zA-Z0-9]", "", str(stream_info.get("ext", "m4a"))) or "m4a"
+            ext = raw_ext.lower()
+            cache_root = STREAM_CACHE_DIR.resolve()
+            target_file = (STREAM_CACHE_DIR / f"{clean_id}.{ext}").resolve()
+            part_file = (STREAM_CACHE_DIR / f"{clean_id}.{ext}.part").resolve()
+            meta_file = (STREAM_CACHE_DIR / f"{clean_id}.json").resolve()
+            if not target_file.is_relative_to(cache_root):
+                return
 
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -835,15 +894,16 @@ def cache_stream_audio(video_id: str, background: bool = True) -> Path | None:
 
             import requests as req
             resp = req.get(stream_info["url"], headers=headers, stream=True, timeout=15)
-            if resp.status_code not in (200, 206):
-                resp.close()
-                return
+            try:
+                if resp.status_code not in (200, 206):
+                    return
 
-            with open(part_file, "wb") as f:
-                for chunk in resp.iter_content(chunk_size=65536):
-                    if chunk:
-                        f.write(chunk)
-            resp.close()
+                with open(part_file, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=65536):
+                        if chunk:
+                            f.write(chunk)
+            finally:
+                resp.close()
 
             if part_file.exists() and part_file.stat().st_size > 50000:
                 meta = {
@@ -883,9 +943,9 @@ def prewarm_stream_url(video_id: str):
     Asynchronously extracts and caches the direct audio stream in the background.
     Called lookahead while the previous song is still playing so track-to-track transition is 0ms.
     """
-    if not video_id:
+    clean_vid = _sanitize_video_id(video_id)
+    if not clean_vid:
         return
-    clean_vid = video_id.replace("yt:", "").strip()
     cache_stream_audio(clean_vid, background=True)
 
 
@@ -896,10 +956,9 @@ def extract_stream_url(video_id: str, force_refresh: bool = False) -> dict | Non
     Uses resilient multi-strategy fallbacks to bypass YouTube bot detection challenges.
     Returns dict with url, http_headers, mime_type, title, artist, thumbnail, duration.
     """
-    if not video_id or not video_id.strip():
+    clean_id = _sanitize_video_id(video_id)
+    if not clean_id:
         return None
-
-    clean_id = video_id.replace("yt:", "").strip()
 
     # 1. Check cache
     if not force_refresh:
@@ -1008,10 +1067,9 @@ def extract_video_stream_url(video_id: str, force_refresh: bool = False) -> dict
     Prefers mp4 container for widest browser compatibility.
     Cached for 5 minutes.
     """
-    if not video_id or not video_id.strip():
+    clean_id = _sanitize_video_id(video_id)
+    if not clean_id:
         return None
-
-    clean_id = video_id.replace("yt:", "").strip()
     cache_key = f"video:{clean_id}"
 
     if not force_refresh:
@@ -1113,7 +1171,7 @@ def extract_playlist_info(url: str, limit: int = 150) -> dict | None:
     from recommendation_engine import parse_artist_and_title
 
     clean_url = (url or "").strip()
-    if not clean_url:
+    if not clean_url or not _is_safe_download_url(clean_url):
         return None
 
     opts = get_youtube_base_opts()

@@ -32,6 +32,7 @@ import re
 import time
 import threading
 import random
+from pathlib import Path
 import db_store as db
 import downloader as dl
 
@@ -44,6 +45,7 @@ TIME_DECAY_LAMBDA = math.log(2.0) / HALF_LIFE_SECONDS
 
 _rec_cache: dict[str, list] = {}
 _genre_cache: dict[str, tuple[str, str, str]] = {}
+_cache_lock = threading.RLock()
 _taste_profile_cache: dict = {}
 _taste_profile_lock = threading.Lock()
 _TASTE_CACHE_TTL = 60.0  # 60 seconds
@@ -68,16 +70,17 @@ NOISE_KEYWORDS = [
 
 def _clean_cache():
     """Evicts oldest entries when cache grows too large."""
-    if len(_rec_cache) > _MAX_CACHE:
-        for k in list(_rec_cache.keys())[:int(_MAX_CACHE * 0.4)]:
-            _rec_cache.pop(k, None)
-    if len(_genre_cache) > 400:
-        for k in list(_genre_cache.keys())[:150]:
-            _genre_cache.pop(k, None)
-    if len(_artist_sim_cache) > 1500:
-        _artist_sim_cache.clear()
-    if len(_title_sim_cache) > 1500:
-        _title_sim_cache.clear()
+    with _cache_lock:
+        if len(_rec_cache) > _MAX_CACHE:
+            for k in list(_rec_cache.keys())[:int(_MAX_CACHE * 0.4)]:
+                _rec_cache.pop(k, None)
+        if len(_genre_cache) > 400:
+            for k in list(_genre_cache.keys())[:150]:
+                _genre_cache.pop(k, None)
+        if len(_artist_sim_cache) > 1500:
+            _artist_sim_cache.clear()
+        if len(_title_sim_cache) > 1500:
+            _title_sim_cache.clear()
 
 
 def _clean_text(text: str) -> str:
@@ -203,8 +206,9 @@ def parse_artist_and_title(raw_title: str, raw_artist: str = "") -> tuple[str, s
     Eliminates YouTube channels, record labels, and boilerplate metadata.
     """
     cache_key = f"{raw_title}_{raw_artist}".strip().lower()
-    if cache_key in _genre_cache:
-        return _genre_cache[cache_key]
+    with _cache_lock:
+        if cache_key in _genre_cache:
+            return _genre_cache[cache_key]
 
     # 1. Clean boilerplate text
     t = re.sub(r'[\(\[\{][^\)\]\}]*(?:official|video|audio|lyric|visualizer|remix|slowed|reverb|teaser|4k|hd|prod|version|explicit|coke studio)[^\)\]\}]*[\)\]\}]', '', raw_title, flags=re.IGNORECASE)
@@ -259,8 +263,9 @@ def parse_artist_and_title(raw_title: str, raw_artist: str = "") -> tuple[str, s
     genre = infer_genre(f"{final_title} {final_artist} {raw_title}", artist=final_artist)
 
     result = (final_title, final_artist, genre)
-    _clean_cache()
-    _genre_cache[cache_key] = result
+    with _cache_lock:
+        _clean_cache()
+        _genre_cache[cache_key] = result
     return result
 
 
@@ -274,8 +279,9 @@ def _title_similarity(t1: str, t2: str) -> float:
         return 1.0
 
     cache_key = (c1, c2) if c1 < c2 else (c2, c1)
-    if cache_key in _title_sim_cache:
-        return _title_sim_cache[cache_key]
+    with _cache_lock:
+        if cache_key in _title_sim_cache:
+            return _title_sim_cache[cache_key]
 
     tokens1 = set(re.findall(r'\w+', _clean_text(t1).lower()))
     tokens2 = set(re.findall(r'\w+', _clean_text(t2).lower()))
@@ -288,9 +294,10 @@ def _title_similarity(t1: str, t2: str) -> float:
         union = len(tokens1 | tokens2)
         sim = intersection / union if union > 0 else 0.0
 
-    if len(_title_sim_cache) > 2000:
-        _title_sim_cache.clear()
-    _title_sim_cache[cache_key] = sim
+    with _cache_lock:
+        if len(_title_sim_cache) > 2000:
+            _title_sim_cache.clear()
+        _title_sim_cache[cache_key] = sim
     return sim
 
 
@@ -308,8 +315,9 @@ def _artist_similarity(a1: str, a2: str) -> float:
         return 1.0
 
     cache_key = (a1_clean, a2_clean) if a1_clean < a2_clean else (a2_clean, a1_clean)
-    if cache_key in _artist_sim_cache:
-        return _artist_sim_cache[cache_key]
+    with _cache_lock:
+        if cache_key in _artist_sim_cache:
+            return _artist_sim_cache[cache_key]
 
     # Split multi-artist strings using compiled regex
     parts1 = {p.strip() for p in _ARTIST_SPLIT_REGEX.split(a1_clean) if len(p.strip()) > 2}
@@ -321,9 +329,10 @@ def _artist_similarity(a1: str, a2: str) -> float:
         if a1_clean in a2_clean or a2_clean in a1_clean:
             sim = 0.75
 
-    if len(_artist_sim_cache) > 2000:
-        _artist_sim_cache.clear()
-    _artist_sim_cache[cache_key] = sim
+    with _cache_lock:
+        if len(_artist_sim_cache) > 2000:
+            _artist_sim_cache.clear()
+        _artist_sim_cache[cache_key] = sim
     return sim
 
 
@@ -1969,21 +1978,39 @@ def smart_shuffle_tracks(tracks: list, current_track_id: str = None, recent_hist
     # Sort descending by weighted affinity
     candidates.sort(key=lambda x: x["weight"], reverse=True)
 
-    # High-efficiency artist dispersion interleaving
+    # High-efficiency artist dispersion interleaving with pigeonhole prevention
+    from collections import Counter
     shuffled = []
     last_artist = current_artist
     total_candidates = len(candidates)
     used = [False] * total_candidates
+    remaining_by_artist = Counter(c["artist"] for c in candidates if c["artist"] and c["artist"] != "unknown")
+    remaining_total = total_candidates
 
     for _ in range(total_candidates):
         chosen_idx = -1
-        # Find highest-weight unused candidate whose artist != last_artist
-        for i in range(total_candidates):
-            if not used[i]:
-                c_art = candidates[i]["artist"]
-                if c_art and c_art != last_artist and c_art != "unknown":
+        # If any non-last artist has >= half the remaining slots, prioritize its top-weight track
+        # so that artist never gets stranded with back-to-back tracks at the end.
+        urgent_artist = None
+        if remaining_by_artist:
+            dom_art, dom_cnt = remaining_by_artist.most_common(1)[0]
+            if dom_art != last_artist and dom_cnt * 2 >= remaining_total:
+                urgent_artist = dom_art
+
+        if urgent_artist:
+            for i in range(total_candidates):
+                if not used[i] and candidates[i]["artist"] == urgent_artist:
                     chosen_idx = i
                     break
+
+        # Otherwise find highest-weight unused candidate whose artist != last_artist
+        if chosen_idx == -1:
+            for i in range(total_candidates):
+                if not used[i]:
+                    c_art = candidates[i]["artist"]
+                    if c_art and c_art != last_artist and c_art != "unknown":
+                        chosen_idx = i
+                        break
 
         # Fallback: pick the highest-weight unused candidate
         if chosen_idx == -1:
@@ -1996,8 +2023,14 @@ def smart_shuffle_tracks(tracks: list, current_track_id: str = None, recent_hist
             break
 
         used[chosen_idx] = True
-        shuffled.append(candidates[chosen_idx]["track"])
-        last_artist = candidates[chosen_idx]["artist"]
+        picked = candidates[chosen_idx]
+        shuffled.append(picked["track"])
+        last_artist = picked["artist"]
+        if last_artist in remaining_by_artist and remaining_by_artist[last_artist] > 0:
+            remaining_by_artist[last_artist] -= 1
+            if remaining_by_artist[last_artist] == 0:
+                del remaining_by_artist[last_artist]
+        remaining_total -= 1
 
     return shuffled
 
@@ -3446,8 +3479,13 @@ def get_dashboard_recommendations(
     }
 
     global _bg_fetch_running
-    if needs_fetch and not _bg_fetch_running:
-        _bg_fetch_running = True
+    should_start_bg = False
+    if needs_fetch:
+        with _bg_fetch_lock:
+            if not _bg_fetch_running:
+                _bg_fetch_running = True
+                should_start_bg = True
+    if should_start_bg:
         def _async_bg_fetch():
             global _bg_fetch_running
             try:
@@ -3467,7 +3505,8 @@ def get_dashboard_recommendations(
             except Exception as e:
                 print(f"[Dashboard Async Enrichment] Error: {e}")
             finally:
-                _bg_fetch_running = False
+                with _bg_fetch_lock:
+                    _bg_fetch_running = False
 
         threading.Thread(target=_async_bg_fetch, daemon=True).start()
 

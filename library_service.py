@@ -284,9 +284,11 @@ def scan_library(force: bool = False) -> list[dict]:
                     and cached.get("title")
                 ):
                     track_genre = cached.get("genre") or category_map.get(key, "") or "Music"
-                    has_art = bool(cached.get("artwork_url"))
+                    cached_art = cached.get("artwork_url") or ""
+                    has_art = bool(cached_art)
                     encoded_hex = key.encode("utf-8").hex()
                     media_type = "video" if ext in VIDEO_EXTENSIONS else "audio"
+                    art_url = cached_art if cached_art.startswith(("http://", "https://", "/api/artwork/")) else (f"/api/artwork/{encoded_hex}" if has_art else "")
 
                     tracks.append({
                         "id": key,
@@ -295,8 +297,9 @@ def scan_library(force: bool = False) -> list[dict]:
                         "album": cached.get("album") or "Local files",
                         "genre": track_genre,
                         "duration": float(cached.get("duration") or 0.0),
+                        "mtime": float(cached.get("file_mtime") or mtime),
                         "has_artwork": has_art,
-                        "artwork_url": f"/api/artwork/{encoded_hex}" if has_art else "",
+                        "artwork_url": art_url,
                         "extension": ext.lstrip("."),
                         "quality": "Lossless" if ext in {".flac", ".wav"} else ("High" if ext == ".m4a" else "Standard"),
                         "media_type": media_type,
@@ -336,6 +339,7 @@ def scan_library(force: bool = False) -> list[dict]:
                     "album": meta["album"],
                     "genre": track_genre,
                     "duration": meta["duration"],
+                    "mtime": float(mt),
                     "has_artwork": has_art,
                     "artwork_url": art_url,
                     "extension": x.lstrip("."),
@@ -376,7 +380,7 @@ def scan_library(force: bool = False) -> list[dict]:
             known_track_ids.add(tid)
 
         for tid in known_track_ids:
-            if tid not in seen_keys and not tid.startswith("yt:"):
+            if tid not in seen_keys and not str(tid).startswith(("yt:", "pod:")):
                 p = Path(tid)
                 if not p.exists():
                     encoded_hex = tid.encode("utf-8").hex()
@@ -465,6 +469,7 @@ def start_async_rescan() -> bool:
 
 def update_track_tags(track_path: Path, title: str, artist: str, album: str, artwork_bytes: bytes | None = None, mime: str = "image/jpeg") -> bool:
     """Write updated ID3/Vorbis/MP4 metadata tags and artwork directly into media file."""
+    global _last_scan_time
     try:
         ext = track_path.suffix.lower()
         if ext == ".mp3":
@@ -478,14 +483,16 @@ def update_track_tags(track_path: Path, title: str, artist: str, album: str, art
             if artist: tags["TPE1"] = TPE1(encoding=3, text=artist)
             if album: tags["TALB"] = TALB(encoding=3, text=album)
             if artwork_bytes:
-                tags["APIC"] = APIC(
+                tags.delall("APIC")
+                tags.add(APIC(
                     encoding=3,
                     mime=mime,
                     type=3,
                     desc="Cover",
                     data=artwork_bytes
-                )
+                ))
             tags.save(str(track_path))
+            _last_scan_time = 0.0
             return True
 
         elif ext in {".m4a", ".mp4"}:
@@ -498,6 +505,7 @@ def update_track_tags(track_path: Path, title: str, artist: str, album: str, art
                 fmt = MP4Cover.FORMAT_PNG if "png" in mime.lower() else MP4Cover.FORMAT_JPEG
                 mp4["covr"] = [MP4Cover(artwork_bytes, imageformat=fmt)]
             mp4.save()
+            _last_scan_time = 0.0
             return True
 
         elif ext == ".flac":
@@ -515,6 +523,7 @@ def update_track_tags(track_path: Path, title: str, artist: str, album: str, art
                 flac.clear_pictures()
                 flac.add_picture(pic)
             flac.save()
+            _last_scan_time = 0.0
             return True
     except Exception as e:
         print("Error saving tags:", e)

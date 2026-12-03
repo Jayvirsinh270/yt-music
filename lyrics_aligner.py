@@ -11,45 +11,49 @@ import difflib
 import logging
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
 logger = logging.getLogger("linus.lyrics_aligner")
 
 _whisper_model = None
+_whisper_model_lock = threading.Lock()
 
 
 def get_whisper_model():
     """Lazy-load and cache the faster-whisper model singleton (configurable via LINUS_WHISPER_MODEL)."""
     global _whisper_model
     if _whisper_model is None:
-        try:
-            from faster_whisper import WhisperModel
-            model_name = os.environ.get("LINUS_WHISPER_MODEL", "tiny").strip() or "tiny"
-            logger.info(f"Initializing faster-whisper ({model_name} int8) for forced alignment...")
-            t0 = time.time()
-            try:
-                # Try offline first for instant startup
-                _whisper_model = WhisperModel(
-                    model_name,
-                    device="cpu",
-                    compute_type="int8",
-                    cpu_threads=4,
-                    local_files_only=True
-                )
-            except Exception:
-                # Fallback to downloading if model not yet cached locally
-                _whisper_model = WhisperModel(
-                    model_name,
-                    device="cpu",
-                    compute_type="int8",
-                    cpu_threads=4,
-                    local_files_only=False
-                )
-            logger.info(f"faster-whisper model loaded in {time.time() - t0:.2f}s")
-        except ImportError as e:
-            logger.error(f"faster-whisper is not installed: {e}")
-            raise
+        with _whisper_model_lock:
+            if _whisper_model is None:
+                try:
+                    from faster_whisper import WhisperModel
+                    model_name = os.environ.get("LINUS_WHISPER_MODEL", "tiny").strip() or "tiny"
+                    logger.info(f"Initializing faster-whisper ({model_name} int8) for forced alignment...")
+                    t0 = time.time()
+                    try:
+                        # Try offline first for instant startup
+                        _whisper_model = WhisperModel(
+                            model_name,
+                            device="cpu",
+                            compute_type="int8",
+                            cpu_threads=4,
+                            local_files_only=True
+                        )
+                    except Exception:
+                        # Fallback to downloading if model not yet cached locally
+                        _whisper_model = WhisperModel(
+                            model_name,
+                            device="cpu",
+                            compute_type="int8",
+                            cpu_threads=4,
+                            local_files_only=False
+                        )
+                    logger.info(f"faster-whisper model loaded in {time.time() - t0:.2f}s")
+                except ImportError as e:
+                    logger.error(f"faster-whisper is not installed: {e}")
+                    raise
     return _whisper_model
 
 
@@ -57,8 +61,10 @@ def _normalize_token(w: str) -> str:
     """Normalize a word for fuzzy matching: lowercase, strip punctuation, handle common contractions."""
     if not w:
         return ""
-    w = re.sub(r"[^\w]", "", w).lower()
-    if w.endswith("in") and not w.endswith("ain") and len(w) > 3:
+    raw_lower = w.strip().lower()
+    has_g_drop = bool(re.search(r"in['’]$", raw_lower))
+    w = re.sub(r"[^\w]", "", raw_lower)
+    if has_g_drop and w.endswith("in") and len(w) > 3:
         w = w + "g"
     elif w == "cuz" or w == "cos":
         w = "because"

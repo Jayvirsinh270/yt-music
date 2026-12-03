@@ -6,6 +6,9 @@ and tracks playback progress so users can listen and resume anytime.
 """
 
 import hashlib
+import ipaddress
+import re
+import socket
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -14,11 +17,54 @@ from typing import Any, Optional
 import requests
 import db_store as db
 
+_MAX_FEED_BYTES = 5 * 1024 * 1024  # 5 MB XML cap
+_UNSAFE_XML_DECL_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
 # XML Namespaces
 NAMESPACES = {
     "itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd",
     "content": "http://purl.org/rss/1.0/modules/content/",
 }
+
+
+def _validate_feed_url(feed_url: str):
+    """Rejects non-http(s) schemes and private/loopback/internal SSRF targets."""
+    parsed = urllib.parse.urlparse((feed_url or "").strip())
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("Invalid feed URL scheme (only http/https allowed).")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
+        raise ValueError("Local or internal podcast feed URLs are not allowed.")
+
+    def _is_blocked_ip(ip_obj) -> bool:
+        return (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        )
+
+    try:
+        if _is_blocked_ip(ipaddress.ip_address(host)):
+            raise ValueError("Private or reserved IP feed URLs are not allowed.")
+        return
+    except ValueError as exc:
+        if "not allowed" in str(exc):
+            raise
+
+    try:
+        for info in socket.getaddrinfo(host, None):
+            addr = info[4][0].split("%")[0]
+            try:
+                if _is_blocked_ip(ipaddress.ip_address(addr)):
+                    raise ValueError("Feed hostname resolves to a private or reserved IP.")
+            except ValueError as exc:
+                if "private or reserved" in str(exc):
+                    raise
+    except socket.gaierror:
+        pass
 
 
 def _clean_text(elem: Optional[ET.Element]) -> str:
@@ -32,13 +78,30 @@ def parse_feed(feed_url: str) -> dict[str, Any]:
     Fetches and parses a podcast RSS XML feed.
     Returns show metadata and a list of audio episodes.
     """
+    _validate_feed_url(feed_url)
     headers = {
         "User-Agent": "LinusMusicPlayer/2.0 (Podcast Engine; +https://github.com/Jayvirsinh270/yt-music)"
     }
-    resp = requests.get(feed_url, headers=headers, timeout=15)
-    resp.raise_for_status()
+    resp = requests.get(feed_url, headers=headers, timeout=15, allow_redirects=False)
+    try:
+        if getattr(resp, "status_code", 200) in (301, 302, 303, 307, 308):
+            redir = (getattr(resp, "headers", {}) or {}).get("Location", "")
+            redir_url = urllib.parse.urljoin(feed_url, redir)
+            _validate_feed_url(redir_url)
+            resp.close()
+            resp = requests.get(redir_url, headers=headers, timeout=15, allow_redirects=False)
 
-    root = ET.fromstring(resp.content)
+        resp.raise_for_status()
+        raw_bytes = resp.content or b""
+        if len(raw_bytes) > _MAX_FEED_BYTES:
+            raise ValueError("Podcast RSS feed exceeds 5 MB size limit.")
+        if _UNSAFE_XML_DECL_RE.search(raw_bytes[:8192]):
+            raise ValueError("Unsafe XML DOCTYPE/ENTITY declarations are not allowed.")
+    finally:
+        if hasattr(resp, "close"):
+            resp.close()
+
+    root = ET.fromstring(raw_bytes)
     channel = root.find("channel")
     if channel is None:
         raise ValueError("Invalid podcast feed: missing <channel> element")
@@ -67,7 +130,11 @@ def parse_feed(feed_url: str) -> dict[str, Any]:
 
         audio_url = enclosure.attrib.get("url", "")
         # Only accept audio streams
-        enc_type = enclosure.attrib.get("type", "audio/mpeg")
+        enc_type = (enclosure.attrib.get("type") or "audio/mpeg").strip().lower()
+        if enc_type and not enc_type.startswith("audio/") and not any(
+            audio_url.lower().split("?")[0].endswith(ext) for ext in (".mp3", ".m4a", ".ogg", ".opus", ".aac", ".wav", ".flac")
+        ):
+            continue
 
         ep_title = _clean_text(item.find("title")) or "Untitled Episode"
         ep_desc = _clean_text(item.find("description")) or ""
@@ -162,9 +229,16 @@ def subscribe_podcast(feed_url: str) -> dict[str, Any]:
 
     with conn:
         conn.execute("""
-            INSERT OR REPLACE INTO podcasts 
+            INSERT INTO podcasts 
             (id, feed_url, title, author, description, artwork_url, episode_count, subscribed_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                feed_url = excluded.feed_url,
+                title = excluded.title,
+                author = excluded.author,
+                description = excluded.description,
+                artwork_url = excluded.artwork_url,
+                episode_count = excluded.episode_count
         """, (
             parsed["id"],
             parsed["feed_url"],
@@ -176,7 +250,7 @@ def subscribe_podcast(feed_url: str) -> dict[str, Any]:
             time.time()
         ))
 
-        # Store latest 60 episodes
+        # Store latest 60 episodes without overwriting existing playback_position / is_played
         for ep in parsed["episodes"][:60]:
             conn.execute("""
                 INSERT OR IGNORE INTO podcast_episodes
@@ -219,7 +293,7 @@ def get_podcast_details(podcast_id: str) -> dict[str, Any] | None:
     cur.execute("""
         SELECT * FROM podcast_episodes 
         WHERE podcast_id = ? 
-        ORDER BY updated_at DESC LIMIT 100
+        ORDER BY rowid ASC LIMIT 100
     """, (podcast_id,))
     episodes = [dict(row) for row in cur.fetchall()]
 

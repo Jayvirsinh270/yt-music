@@ -159,17 +159,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // 11. Website Fullscreen Toggle (Shift + F) / Favorite Current Track (F)
-  if (lowerKey === 'f' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    if (typeof toggleTrueFullscreen === 'function') {
-      toggleTrueFullscreen();
-    } else if (window.toggleTrueFullscreen) {
-      window.toggleTrueFullscreen();
-    }
-    return;
-  }
-
+  // 11. Favorite Current Track (F) or Toggle True Fullscreen when Fullscreen player is open
   if (lowerKey === 'f' && !e.ctrlKey && !e.metaKey) {
     e.preventDefault();
     if (typeof fsPlayer !== 'undefined' && fsPlayer && fsPlayer.classList.contains('open')) {

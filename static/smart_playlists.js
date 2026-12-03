@@ -39,24 +39,24 @@
       if (p.sample_thumbnails && p.sample_thumbnails.length >= 4) {
         coverHtml = `
           <div class="smart-mosaic-grid">
-            <img src="${p.sample_thumbnails[0]}" alt="Art">
-            <img src="${p.sample_thumbnails[1]}" alt="Art">
-            <img src="${p.sample_thumbnails[2]}" alt="Art">
-            <img src="${p.sample_thumbnails[3]}" alt="Art">
+            <img src="${escapeSmartHtml(p.sample_thumbnails[0])}" alt="Art">
+            <img src="${escapeSmartHtml(p.sample_thumbnails[1])}" alt="Art">
+            <img src="${escapeSmartHtml(p.sample_thumbnails[2])}" alt="Art">
+            <img src="${escapeSmartHtml(p.sample_thumbnails[3])}" alt="Art">
           </div>
         `;
       } else if (p.sample_thumbnails && p.sample_thumbnails.length > 0) {
-        coverHtml = `<img src="${p.sample_thumbnails[0]}" alt="Cover" style="width:100%;height:100%;object-fit:cover;">`;
+        coverHtml = `<img src="${escapeSmartHtml(p.sample_thumbnails[0])}" alt="Cover" style="width:100%;height:100%;object-fit:cover;">`;
       } else {
-        coverHtml = `<i class="${p.icon}" style="color:${p.accent};font-size:46px;filter:drop-shadow(0 0 16px ${p.accent}66);"></i>`;
+        coverHtml = `<i class="${escapeSmartHtml(p.icon)}" style="color:${escapeSmartHtml(p.accent)};font-size:46px;filter:drop-shadow(0 0 16px ${escapeSmartHtml(p.accent)}66);"></i>`;
       }
 
       return `
-        <div class="playlist-card smart-playlist-card" data-smart-id="${p.id}" style="border-left: 3px solid ${p.accent};">
-          <span class="smart-playlist-badge" style="color:${p.accent};border-color:${p.accent}55;background:${p.accent}20;">
-            <i class="${p.icon}"></i> ${p.badge}
+        <div class="playlist-card smart-playlist-card" data-smart-id="${escapeSmartHtml(p.id)}" style="border-left: 3px solid ${escapeSmartHtml(p.accent)};">
+          <span class="smart-playlist-badge" style="color:${escapeSmartHtml(p.accent)};border-color:${escapeSmartHtml(p.accent)}55;background:${escapeSmartHtml(p.accent)}20;">
+            <i class="${escapeSmartHtml(p.icon)}"></i> ${escapeSmartHtml(p.badge)}
           </span>
-          <div class="playlist-cover-art" style="background: ${p.gradient};">
+          <div class="playlist-cover-art" style="background: ${escapeSmartHtml(p.gradient)};">
             ${coverHtml}
           </div>
           <div class="playlist-info">
@@ -64,10 +64,10 @@
             <span style="display:block;margin-bottom:2px;font-size:11.5px;color:rgba(255,255,255,0.7);line-height:1.3;">
               ${escapeSmartHtml(p.description)}
             </span>
-            <span style="color:${p.accent};font-weight:600;font-size:12px;">${countStr}${timeStr}</span>
+            <span style="color:${escapeSmartHtml(p.accent)};font-weight:600;font-size:12px;">${countStr}${timeStr}</span>
           </div>
           <div class="playlist-actions-row">
-            <button class="playlist-play-btn smart-play-btn" data-smart-play="${p.id}" title="Play Smart Playlist">
+            <button class="playlist-play-btn smart-play-btn" data-smart-play="${escapeSmartHtml(p.id)}" title="Play Smart Playlist">
               <i class="ph-fill ph-play"></i> Play
             </button>
           </div>
@@ -174,13 +174,13 @@
     list.innerHTML = tracks.map((t, i) => {
       const isCurrent = t.id === currentPlayingId;
       const artHtml = (t.has_artwork && t.artwork_url)
-        ? `<img src="${t.artwork_url}" alt="art" class="track-thumb">`
+        ? `<img src="${escapeSmartHtml(t.artwork_url)}" alt="art" class="track-thumb">`
         : `<div class="track-thumb-placeholder"><i class="ph-fill ph-music-notes"></i></div>`;
 
       const bpmBadge = t.bpm ? `<span style="font-size:10.5px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,0.08);color:var(--accent);margin-left:6px;">${Math.round(t.bpm)} BPM</span>` : '';
 
       return `
-        <div class="track-row ${isCurrent ? 'playing' : ''}" data-id="${t.id}" data-index="${i}">
+        <div class="track-row ${isCurrent ? 'playing' : ''}" data-id="${escapeSmartHtml(t.id)}" data-index="${i}">
           <div class="track-index">
             <span class="track-num">${i + 1}</span>
             <i class="ph-fill ph-play track-play-icon"></i>
@@ -195,14 +195,14 @@
           <div class="track-album-col">${escapeSmartHtml(t.album || '—')}</div>
           <div class="track-duration-col">${formatSmartTime(t.duration)}</div>
           <div class="track-actions-col">
-            <button class="icon-btn-ghost fav-btn" data-id="${t.id}" title="Toggle Favorite"><i class="ph ph-heart"></i></button>
-            <button class="icon-btn-ghost queue-add-btn" data-id="${t.id}" title="Add to Queue"><i class="ph ph-list-plus"></i></button>
+            <button class="icon-btn-ghost fav-btn" data-id="${escapeSmartHtml(t.id)}" title="Toggle Favorite"><i class="ph ph-heart"></i></button>
+            <button class="icon-btn-ghost queue-add-btn" data-id="${escapeSmartHtml(t.id)}" title="Add to Queue"><i class="ph ph-list-plus"></i></button>
           </div>
         </div>
       `;
     }).join('');
 
-    // Row click to play
+    // Row click, favorite, and queue handlers
     list.querySelectorAll('.track-row').forEach(row => {
       row.addEventListener('click', (e) => {
         if (e.target.closest('.fav-btn') || e.target.closest('.queue-add-btn')) return;
@@ -212,6 +212,28 @@
         const targetTrack = tracks[idx];
         if (targetTrack && typeof window.playById === 'function') {
           window.playById(targetTrack.id);
+        }
+      });
+    });
+
+    list.querySelectorAll('.fav-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tid = btn.dataset.id;
+        if (tid && typeof window.toggleFavorite === 'function') {
+          const rect = btn.getBoundingClientRect();
+          window.toggleFavorite(tid, rect.left + rect.width / 2, rect.top);
+        }
+      });
+    });
+
+    list.querySelectorAll('.queue-add-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tid = btn.dataset.id;
+        const tObj = tracks.find(t => t.id === tid) || tid;
+        if (tid && typeof window.addToQueue === 'function') {
+          window.addToQueue(tObj);
         }
       });
     });

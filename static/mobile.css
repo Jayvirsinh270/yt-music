@@ -211,12 +211,6 @@ body.mobile-app {
   background: rgba(255, 255, 255, 0.12);
 }
 
-.header-btn.active {
-  color: var(--accent, #2dd4bf);
-  border-color: var(--accent, #2dd4bf);
-  background: rgba(45, 212, 191, 0.16);
-}
-
 .badge-dot {
   position: absolute;
   top: 6px;

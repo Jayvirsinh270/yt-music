@@ -437,8 +437,8 @@ class DJStudioUI {
       if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
 
       // Only active if DJ studio is currently visible
-      const djStudio = document.querySelector('#view-dj-studio');
-      if (!djStudio || djStudio.style.display === 'none') return;
+      const djStudio = document.querySelector('#dj-studio-view');
+      if (!djStudio || djStudio.classList.contains('hidden')) return;
 
       switch (e.code) {
         // Deck A
@@ -516,8 +516,8 @@ class DJStudioUI {
 
     const render = () => {
       // Only render if DJ studio is visible
-      const djStudio = document.querySelector('#view-dj-studio');
-      if (djStudio && djStudio.style.display !== 'none') {
+      const djStudio = document.querySelector('#dj-studio-view');
+      if (djStudio && !djStudio.classList.contains('hidden')) {
         this._renderWaveform('A', canvasA);
         this._renderWaveform('B', canvasB);
         this._renderJogWheel('A', jogCanvasA);
@@ -755,12 +755,14 @@ class DJStudioUI {
   _renderModalList(tracks, query = '', isSearching = false) {
     const list = document.querySelector('#dj-modal-list');
     if (!list) return;
+    const esc = window.escapeHtml || (v => String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c])));
+    const safeQuery = esc(query);
 
     if (isSearching) {
       list.innerHTML = `
         <div style="text-align:center;padding:36px 16px;color:#94a3b8;">
           <i class="ph ph-spinner-gap spinning" style="font-size:28px;color:#38bdf8;margin-bottom:8px;"></i>
-          <p style="font-weight:600;color:#f1f5f9;margin-bottom:4px;">Searching for "${query}"...</p>
+          <p style="font-weight:600;color:#f1f5f9;margin-bottom:4px;">Searching for "${safeQuery}"...</p>
           <span style="font-size:12px;color:#64748b;">Checking local library & YouTube streams</span>
         </div>
       `;
@@ -771,7 +773,7 @@ class DJStudioUI {
       list.innerHTML = `
         <div style="text-align:center;padding:36px 16px;color:#94a3b8;">
           <i class="ph ph-magnifying-glass" style="font-size:32px;color:#64748b;margin-bottom:8px;"></i>
-          <p style="font-weight:600;color:#e2e8f0;margin-bottom:4px;">No tracks found${query ? ` for "${query}"` : ''}</p>
+          <p style="font-weight:600;color:#e2e8f0;margin-bottom:4px;">No tracks found${query ? ` for "${safeQuery}"` : ''}</p>
           <span style="font-size:12px;color:#64748b;">Try searching for a song title or artist name</span>
         </div>
       `;
@@ -787,19 +789,19 @@ class DJStudioUI {
         : `<span class="dj-modal-badge badge-local"><i class="ph-fill ph-folder"></i> Local</span>`;
 
       const thumb = t.artwork_url
-        ? `<img class="dj-modal-thumb" src="${t.artwork_url}" alt="" loading="lazy">`
+        ? `<img class="dj-modal-thumb" src="${esc(t.artwork_url)}" alt="" loading="lazy">`
         : `<div class="dj-modal-thumb-placeholder"><i class="ph-fill ph-music-notes"></i></div>`;
 
       const durStr = t.duration ? `${Math.floor(t.duration / 60)}:${String(Math.floor(t.duration % 60)).padStart(2, '0')}` : '';
 
       return `
-        <div class="dj-modal-row" data-track-id="${t.id}">
+        <div class="dj-modal-row" data-track-id="${esc(t.id)}">
           <div class="dj-modal-row-left">
             ${thumb}
             <div style="overflow:hidden;max-width:340px;">
-              <div class="dj-modal-row-title" title="${t.title}">${t.title}</div>
+              <div class="dj-modal-row-title" title="${esc(t.title)}">${esc(t.title)}</div>
               <div style="display:flex;align-items:center;gap:8px;margin-top:2px;">
-                <span class="dj-modal-row-artist" title="${t.artist || ''}">${t.artist || 'Unknown Artist'}</span>
+                <span class="dj-modal-row-artist" title="${esc(t.artist || '')}">${esc(t.artist || 'Unknown Artist')}</span>
                 ${durStr ? `<span style="font-size:11px;color:#64748b;">· ${durStr}</span>` : ''}
                 ${badge}
               </div>

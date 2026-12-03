@@ -21,7 +21,8 @@
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
 
   <!-- Mobile App Styles -->
-  <link rel="stylesheet" href="/static/mobile.css?v=2.1">
+  <link rel="stylesheet" href="/static/mobile.css?v=2.0">
+  <link rel="stylesheet" href="/static/auth.css?v=1.0">
 </head>
 <body class="mobile-app">
   <!-- Dynamic Ambient Mesh Backdrop (Apple Music style) -->
@@ -52,15 +53,12 @@
       </div>
     </div>
     <div class="header-actions">
-      <button class="header-btn" id="mobile-site-fullscreen-btn" type="button" aria-label="Enter Fullscreen" aria-pressed="false" title="Toggle Fullscreen">
-        <i class="ph ph-corners-out" aria-hidden="true"></i>
-      </button>
-      <button class="header-btn" id="btn-sleep-timer-header" title="Sleep Timer" aria-label="Sleep Timer">
-        <i class="ph ph-timer" aria-hidden="true"></i>
+      <button class="header-btn" id="btn-sleep-timer-header" title="Sleep Timer">
+        <i class="ph ph-timer"></i>
         <span class="badge-dot hidden" id="sleep-badge-header"></span>
       </button>
-      <a href="/?view=desktop" class="header-btn" title="Switch to Desktop Mode" aria-label="Switch to Desktop Mode">
-        <i class="ph ph-desktop" aria-hidden="true"></i>
+      <a href="/?view=desktop" class="header-btn" title="Switch to Desktop Mode">
+        <i class="ph ph-desktop"></i>
       </a>
     </div>
   </header>
@@ -534,7 +532,10 @@
   <!-- Audio Element -->
   <audio id="global-audio-player" preload="metadata"></audio>
 
+  {% include 'modals/auth_modal.html' %}
+
   <!-- Mobile JavaScript Engine -->
-  <script src="/static/mobile.js?v=2.1"></script>
+  <script src="/static/auth.js?v=1.0"></script>
+  <script src="/static/mobile.js?v=2.0"></script>
 </body>
 </html>

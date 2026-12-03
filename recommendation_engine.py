@@ -1978,21 +1978,39 @@ def smart_shuffle_tracks(tracks: list, current_track_id: str = None, recent_hist
     # Sort descending by weighted affinity
     candidates.sort(key=lambda x: x["weight"], reverse=True)
 
-    # High-efficiency artist dispersion interleaving
+    # High-efficiency artist dispersion interleaving with pigeonhole prevention
+    from collections import Counter
     shuffled = []
     last_artist = current_artist
     total_candidates = len(candidates)
     used = [False] * total_candidates
+    remaining_by_artist = Counter(c["artist"] for c in candidates if c["artist"] and c["artist"] != "unknown")
+    remaining_total = total_candidates
 
     for _ in range(total_candidates):
         chosen_idx = -1
-        # Find highest-weight unused candidate whose artist != last_artist
-        for i in range(total_candidates):
-            if not used[i]:
-                c_art = candidates[i]["artist"]
-                if c_art and c_art != last_artist and c_art != "unknown":
+        # If any non-last artist has >= half the remaining slots, prioritize its top-weight track
+        # so that artist never gets stranded with back-to-back tracks at the end.
+        urgent_artist = None
+        if remaining_by_artist:
+            dom_art, dom_cnt = remaining_by_artist.most_common(1)[0]
+            if dom_art != last_artist and dom_cnt * 2 >= remaining_total:
+                urgent_artist = dom_art
+
+        if urgent_artist:
+            for i in range(total_candidates):
+                if not used[i] and candidates[i]["artist"] == urgent_artist:
                     chosen_idx = i
                     break
+
+        # Otherwise find highest-weight unused candidate whose artist != last_artist
+        if chosen_idx == -1:
+            for i in range(total_candidates):
+                if not used[i]:
+                    c_art = candidates[i]["artist"]
+                    if c_art and c_art != last_artist and c_art != "unknown":
+                        chosen_idx = i
+                        break
 
         # Fallback: pick the highest-weight unused candidate
         if chosen_idx == -1:
@@ -2005,8 +2023,14 @@ def smart_shuffle_tracks(tracks: list, current_track_id: str = None, recent_hist
             break
 
         used[chosen_idx] = True
-        shuffled.append(candidates[chosen_idx]["track"])
-        last_artist = candidates[chosen_idx]["artist"]
+        picked = candidates[chosen_idx]
+        shuffled.append(picked["track"])
+        last_artist = picked["artist"]
+        if last_artist in remaining_by_artist and remaining_by_artist[last_artist] > 0:
+            remaining_by_artist[last_artist] -= 1
+            if remaining_by_artist[last_artist] == 0:
+                del remaining_by_artist[last_artist]
+        remaining_total -= 1
 
     return shuffled
 

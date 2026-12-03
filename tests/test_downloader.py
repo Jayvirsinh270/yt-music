@@ -192,9 +192,10 @@ class TestGetStreamCacheInfo(unittest.TestCase):
         import os
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            fake_bin = Path(tmp) / "ffmpeg.exe"
-            fake_bin.write_bytes(b"")
-            with patch.dict(os.environ, {"FFMPEG_LOCATION": tmp}, clear=False):
+            (Path(tmp) / "ffmpeg.exe").write_bytes(b"")
+            (Path(tmp) / "ffmpeg").write_bytes(b"")
+            with patch.object(downloader, "_FFMPEG_DIR", None), \
+                 patch.dict(os.environ, {"FFMPEG_LOCATION": tmp}, clear=False):
                 f_dir = downloader.find_ffmpeg_dir()
                 self.assertEqual(f_dir, Path(tmp))
                 opts = downloader.get_youtube_base_opts()

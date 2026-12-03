@@ -748,7 +748,6 @@ class YouTubeService {
       return (success: false, filePath: null, error: e.toString());
     }
   }
-  }
 
   Future<Directory?> _getDownloadDirectory() async {
     // 1. Try public Download folder if writable

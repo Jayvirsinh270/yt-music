@@ -10,6 +10,8 @@
 (function() {
   'use strict';
 
+  const esc = window.escapeHtml || (v => String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c])));
+
   // 1. Device Identification
   let deviceId = localStorage.getItem('linus_connect_device_id');
   if (!deviceId) {
@@ -261,12 +263,14 @@
       listEl.innerHTML = otherDevices.map(d => {
         const isTarget = d.device_id === remoteTargetDeviceId;
         const icon = d.type === 'mobile' ? 'ph-device-mobile' : 'ph-desktop';
+        const safeId = esc(d.device_id);
+        const safeName = esc(d.name);
         return `
-          <div class="connect-device-item" data-id="${d.device_id}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid ${isTarget ? 'var(--accent)' : 'var(--border)'};cursor:pointer;transition:all 0.2s ease;">
+          <div class="connect-device-item" data-id="${safeId}" style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid ${isTarget ? 'var(--accent)' : 'var(--border)'};cursor:pointer;transition:all 0.2s ease;">
             <div style="display:flex;align-items:center;gap:10px;">
               <i class="ph-bold ${icon}" style="font-size:20px;color:${d.is_active_player ? 'var(--accent)' : 'var(--text-muted)'};"></i>
               <div style="display:flex;flex-direction:column;">
-                <strong style="font-size:13px;color:var(--text);">${d.name}</strong>
+                <strong style="font-size:13px;color:var(--text);">${safeName}</strong>
                 <span style="font-size:11px;color:var(--text-muted);">${d.is_active_player ? 'Currently Playing' : 'Idle'}</span>
               </div>
             </div>

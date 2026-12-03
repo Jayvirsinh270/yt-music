@@ -66,7 +66,15 @@ def test_get_local_wallpaper_file(client, tmp_path):
     content = b"\xff\xd8\xff\xe0fake_jpeg_bytes"
     img.write_bytes(content)
 
-    # Valid fetch
+    # Unapproved folder must be rejected (prevents arbitrary local file read)
+    res_unapproved = client.get(f"/api/wallpaper/local-file?path={img}")
+    assert res_unapproved.status_code == 403
+
+    # Approve folder via scan-local-folder first
+    scan_res = client.post("/api/wallpaper/scan-local-folder", json={"folder_path": str(tmp_path)})
+    assert scan_res.status_code == 200
+
+    # Valid fetch inside approved folder
     res = client.get(f"/api/wallpaper/local-file?path={img}")
     assert res.status_code == 200
     assert res.data == content
@@ -85,3 +93,9 @@ def test_get_local_wallpaper_file(client, tmp_path):
     txt_file.write_bytes(b"bad")
     res = client.get(f"/api/wallpaper/local-file?path={txt_file}")
     assert res.status_code == 400
+
+
+def test_wallpaper_fetch_url_blocks_ssrf(client):
+    assert client.get("/api/wallpaper/fetch-url?url=http://127.0.0.1:5000/api/health").status_code == 400
+    assert client.get("/api/wallpaper/fetch-url?url=http://169.254.169.254/latest/meta-data/").status_code == 400
+    assert client.get("/api/wallpaper/fetch-url?url=http://localhost/secret").status_code == 400

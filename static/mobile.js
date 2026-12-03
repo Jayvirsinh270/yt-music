@@ -26,6 +26,7 @@
     // Active Filters
     localFilter: 'all', // 'all' | 'artists' | 'albums' | 'folders'
     searchSource: 'yt', // 'yt' | 'local'
+    consecutiveErrors: 0,
     
     // Lyrics & Sleep Timer
     syncedLyrics: [],
@@ -297,7 +298,7 @@
       card.className = `yt-card ${isCurrent ? 'playing' : ''}`;
       card.innerHTML = `
         <div class="yt-thumb-wrap">
-          <img src="${track.thumbnail}" alt="" class="yt-thumb-img" loading="lazy">
+          <img src="${escapeHtml(track.thumbnail)}" alt="" class="yt-thumb-img" loading="lazy">
           <span class="yt-dur-pill">${formatTime(track.duration)}</span>
         </div>
         <div class="yt-card-info">
@@ -444,7 +445,7 @@
     const list = document.getElementById('local-tracks-list');
     list.innerHTML = '';
 
-    let tracks = state.localTracks;
+    let tracks = [...state.localTracks];
     if (filterQuery) {
       tracks = tracks.filter(t => 
         t.title.toLowerCase().includes(filterQuery) || 
@@ -458,13 +459,35 @@
       return;
     }
 
+    const groupMode = state.localFilter;
+    const getGroupKey = (t) => {
+      if (groupMode === 'artists') return t.artist || 'Unknown Artist';
+      if (groupMode === 'albums') return t.album || 'Unknown Album';
+      if (groupMode === 'folders') return t.category || t.folder || 'Library';
+      return null;
+    };
+
+    if (groupMode && groupMode !== 'all') {
+      tracks.sort((a, b) => getGroupKey(a).localeCompare(getGroupKey(b)) || a.title.localeCompare(b.title));
+    }
+
+    let lastGroup = null;
     tracks.forEach(track => {
+      const grp = getGroupKey(track);
+      if (grp && grp !== lastGroup) {
+        lastGroup = grp;
+        const header = document.createElement('div');
+        header.className = 'local-group-header';
+        header.style.cssText = 'padding:10px 4px 4px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--accent-teal,#8de0c0);opacity:0.9;';
+        header.textContent = grp;
+        list.appendChild(header);
+      }
       const isCurrent = state.currentTrack && state.currentTrack.id === track.id;
       const item = document.createElement('div');
       item.className = `local-track-item ${isCurrent ? 'playing' : ''}`;
       item.innerHTML = `
         <div class="local-art-wrap">
-          ${track.thumbnail ? `<img src="${track.thumbnail}" alt="" class="local-art-img" loading="lazy">` : `<i class="ph-fill ph-music-note"></i>`}
+          ${track.thumbnail ? `<img src="${escapeHtml(track.thumbnail)}" alt="" class="local-art-img" loading="lazy">` : `<i class="ph-fill ph-music-note"></i>`}
         </div>
         <div class="local-meta-wrap">
           <h4 class="local-title">${escapeHtml(track.title)}</h4>
@@ -586,7 +609,7 @@
       card.className = `yt-card ${isCurrent ? 'playing' : ''}`;
       card.innerHTML = `
         <div class="yt-thumb-wrap">
-          <img src="${track.thumbnail || '/static/icons/icon-192.png'}" alt="" class="yt-thumb-img">
+          <img src="${escapeHtml(track.thumbnail || '/static/icons/icon-192.png')}" alt="" class="yt-thumb-img">
           <span class="yt-dur-pill">${formatTime(track.duration)}</span>
         </div>
         <div class="yt-card-info">
@@ -732,22 +755,24 @@
 
     // Scrubber interaction
     fullScrubSlider.addEventListener('input', () => {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
       state.isDraggingScrubber = true;
-      const targetTime = (fullScrubSlider.value / 100) * (audio.duration || 1);
+      const targetTime = (fullScrubSlider.value / 100) * audio.duration;
       fullTimeElapsed.textContent = formatTime(targetTime);
-      fullTimeRemaining.textContent = '-' + formatTime(Math.max(0, (audio.duration || 0) - targetTime));
+      fullTimeRemaining.textContent = '-' + formatTime(Math.max(0, audio.duration - targetTime));
     });
 
     fullScrubSlider.addEventListener('change', () => {
-      const targetTime = (fullScrubSlider.value / 100) * (audio.duration || 1);
-      audio.currentTime = targetTime;
       state.isDraggingScrubber = false;
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const targetTime = (fullScrubSlider.value / 100) * audio.duration;
+      audio.currentTime = targetTime;
       haptic(6);
     });
 
     // Audio Event Listeners
     audio.addEventListener('timeupdate', () => {
-      if (!audio.duration || state.isDraggingScrubber) return;
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0 || state.isDraggingScrubber) return;
       const pct = (audio.currentTime / audio.duration) * 100;
       miniProgressFill.style.width = `${pct}%`;
       fullScrubSlider.value = pct;
@@ -758,6 +783,7 @@
     });
 
     audio.addEventListener('play', () => {
+      state.consecutiveErrors = 0;
       state.isPlaying = true;
       updatePlayIcons(true);
     });
@@ -784,6 +810,13 @@
     });
 
     audio.addEventListener('error', () => {
+      state.consecutiveErrors += 1;
+      const maxSkips = Math.max(1, state.queue.length);
+      if (state.queue.length === 0 || state.consecutiveErrors >= maxSkips) {
+        stopPlayback();
+        showToast('Playback error. Unable to play queue tracks.');
+        return;
+      }
       showToast('Playback error. Skipping track...');
       skipNext();
     });
@@ -1210,7 +1243,7 @@
       queueCurrentTrackItem.innerHTML = `
         <div class="local-track-item playing">
           <div class="local-art-wrap">
-            <img src="${state.currentTrack.thumbnail || '/static/icons/icon-192.png'}" alt="" class="local-art-img">
+            <img src="${escapeHtml(state.currentTrack.thumbnail || '/static/icons/icon-192.png')}" alt="" class="local-art-img">
           </div>
           <div class="local-meta-wrap">
             <h4 class="local-title">${escapeHtml(state.currentTrack.title)}</h4>
@@ -1238,7 +1271,7 @@
       item.className = 'local-track-item';
       item.innerHTML = `
         <div class="local-art-wrap">
-          <img src="${track.thumbnail || '/static/icons/icon-192.png'}" alt="" class="local-art-img">
+          <img src="${escapeHtml(track.thumbnail || '/static/icons/icon-192.png')}" alt="" class="local-art-img">
         </div>
         <div class="local-meta-wrap">
           <h4 class="local-title">${escapeHtml(track.title)}</h4>
@@ -1302,16 +1335,16 @@
         const res = await fetch(`/api/download/status/${jobId}`);
         const data = await res.json();
 
-        if (data.status === 'completed') {
+        if (data.status === 'done') {
           clearInterval(pollInterval);
           if (buttonEl) buttonEl.classList.remove('downloading');
           showToast(`Saved "${track.title.slice(0, 18)}..." to Local Storage!`, 'ph-bold ph-check-circle');
           // Refresh local library to include newly saved track
           fetchLocalLibrary();
-        } else if (data.status === 'error') {
+        } else if (data.status === 'error' || data.status === 'cancelled') {
           clearInterval(pollInterval);
           if (buttonEl) buttonEl.classList.remove('downloading');
-          showToast('Download encountered an error.');
+          showToast(data.status === 'cancelled' ? 'Download cancelled.' : 'Download encountered an error.');
         }
       } catch (_) {
         clearInterval(pollInterval);
@@ -1394,7 +1427,7 @@
       item.className = `local-track-item ${isCurrent ? 'playing' : ''}`;
       item.innerHTML = `
         <div class="local-art-wrap">
-          <img src="${track.thumbnail || '/static/icons/icon-192.png'}" alt="" class="local-art-img">
+          <img src="${escapeHtml(track.thumbnail || '/static/icons/icon-192.png')}" alt="" class="local-art-img">
         </div>
         <div class="local-meta-wrap">
           <h4 class="local-title">${escapeHtml(track.title)}</h4>
@@ -1474,53 +1507,6 @@
   }
 
   // =========================================================================
-  // Mobile Website Fullscreen Toggle
-  // =========================================================================
-  function initMobileFullscreen() {
-    const fsBtn = document.getElementById('mobile-site-fullscreen-btn');
-    if (!fsBtn) return;
-
-    const isFs = () => Boolean(
-      document.fullscreenElement ||
-      document.webkitFullscreenElement ||
-      document.mozFullScreenElement ||
-      document.msFullscreenElement
-    );
-
-    const syncFsButton = () => {
-      const active = isFs();
-      fsBtn.classList.toggle('active', active);
-      fsBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      fsBtn.setAttribute('aria-label', active ? 'Exit Fullscreen' : 'Enter Fullscreen');
-      fsBtn.innerHTML = active
-        ? '<i class="ph ph-corners-in" aria-hidden="true"></i>'
-        : '<i class="ph ph-corners-out" aria-hidden="true"></i>';
-    };
-
-    fsBtn.addEventListener('click', () => {
-      haptic(8);
-      if (isFs()) {
-        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
-        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
-        showToast('Exited fullscreen');
-      } else {
-        const el = document.documentElement;
-        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
-        if (req) {
-          Promise.resolve(req.call(el)).catch(() => showToast('Fullscreen not supported on this browser'));
-        } else {
-          showToast('Use "Add to Home Screen" for fullscreen mode');
-        }
-      }
-      setTimeout(syncFsButton, 100);
-    });
-
-    document.addEventListener('fullscreenchange', syncFsButton);
-    document.addEventListener('webkitfullscreenchange', syncFsButton);
-    syncFsButton();
-  }
-
-  // =========================================================================
   // Initialization
   // =========================================================================
   window.addEventListener('DOMContentLoaded', () => {
@@ -1532,7 +1518,6 @@
     initLyricsEngine();
     initSleepTimer();
     initQueueSheet();
-    initMobileFullscreen();
   });
 
 })();

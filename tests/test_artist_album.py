@@ -77,3 +77,22 @@ def test_get_album_details(mock_tracks):
         assert alb["name"] == "Album One"
         assert alb["artist"] == "Artist Alpha"
         assert len(alb["tracks"]) == 2
+
+
+def test_get_album_and_artist_use_exact_match_and_skip_missing():
+    tracks = [
+        {"id": "1", "title": "A", "artist": "Art", "album": "Hits Vol 10", "duration": 100},
+        {"id": "2", "title": "B", "artist": "Art", "album": "Hits", "duration": 100},
+        {"id": "3", "title": "C", "artist": "Art", "album": "Hits", "duration": 100, "missing": True},
+        {"id": "4", "title": "D", "artist": "Artist Two", "album": "Other", "duration": 100},
+    ]
+    with patch("artist_album_service.scan_library", return_value=tracks):
+        alb = svc.get_album_details("Hits")
+        assert alb is not None
+        assert [t["id"] for t in alb["tracks"]] == ["2"]
+
+        prof = svc.get_artist_profile("Art")
+        assert prof is not None
+        assert prof["track_count"] == 2
+        prof_tracks = [t["id"] for alb_item in prof["albums"] for t in alb_item["tracks"]]
+        assert sorted(prof_tracks) == ["1", "2"]

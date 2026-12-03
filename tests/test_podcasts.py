@@ -45,3 +45,39 @@ def test_save_episode_position():
     pod.init_podcast_tables()
     ok = pod.save_episode_position("non_existent_ep", 120.0, False)
     assert ok is True
+
+
+def test_parse_feed_blocks_ssrf_and_doctype():
+    with pytest.raises(ValueError, match="not allowed|Invalid"):
+        pod.parse_feed("http://127.0.0.1:8080/feed.xml")
+    with pytest.raises(ValueError, match="not allowed|Invalid"):
+        pod.parse_feed("http://169.254.169.254/latest/meta-data/")
+
+    with patch("podcast_service.requests.get") as mock_get:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.content = b'<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><rss><channel/></rss>'
+        mock_resp.raise_for_status = MagicMock()
+        mock_get.return_value = mock_resp
+        with pytest.raises(ValueError, match="DOCTYPE|ENTITY"):
+            pod.parse_feed("https://example.com/feed.rss")
+
+
+def test_resubscribe_preserves_episode_position():
+    pod.init_podcast_tables()
+    with patch("podcast_service.requests.get") as mock_get:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.content = SAMPLE_RSS_XML
+        mock_resp.raise_for_status = MagicMock()
+        mock_get.return_value = mock_resp
+
+        sub = pod.subscribe_podcast("https://example.com/feed.rss")
+        ep_id = sub["episodes"][0]["id"]
+        assert pod.save_episode_position(ep_id, 420.0, False) is True
+
+        # Re-subscribing must preserve playback_position via ON CONFLICT DO UPDATE
+        pod.subscribe_podcast("https://example.com/feed.rss")
+        details = pod.get_podcast_details(sub["id"])
+        assert details is not None
+        assert details["episodes"][0]["playback_position"] == 420.0

@@ -49,6 +49,9 @@ class PlayerProvider extends ChangeNotifier {
 
   DateTime? _trackStartTime;
   Duration _accumulatedPlayed = Duration.zero;
+  int _playRequestId = 0;
+  int _consecutiveAutoSkips = 0;
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
 
   // Sleep Timer
   Timer? _sleepTimer;
@@ -198,41 +201,42 @@ class PlayerProvider extends ChangeNotifier {
       _errorController.add("Playback error on ${track.title}. Skipping...");
       notifyListeners();
       // Auto skip to next track without halting playback
-      Future.delayed(const Duration(milliseconds: 600), () {
-        skipNext();
-      });
+      _scheduleAutoSkip(_playRequestId);
     };
 
-    _audioHandler.positionStream.listen((pos) {
+    _subscriptions.add(_audioHandler.positionStream.listen((pos) {
       _position = pos;
       notifyListeners();
-    });
+    }));
 
-    _audioHandler.durationStream.listen((dur) {
+    _subscriptions.add(_audioHandler.durationStream.listen((dur) {
       if (dur != null) {
         _duration = dur;
         notifyListeners();
       }
-    });
+    }));
 
-    _audioHandler.playbackState.listen((state) {
+    _subscriptions.add(_audioHandler.playbackState.listen((state) {
       final isStateBuffering = state.processingState == AudioProcessingState.buffering ||
           state.processingState == AudioProcessingState.loading;
       if (_isBuffering != isStateBuffering) {
         _isBuffering = isStateBuffering;
         notifyListeners();
       }
-    });
+    }));
 
-    _audioHandler.playerStateStream.listen((state) {
+    _subscriptions.add(_audioHandler.playerStateStream.listen((state) {
       _isPlaying = state.playing;
+      if (state.playing) {
+        _consecutiveAutoSkips = 0;
+      }
       final isPlayerBuffering = state.processingState == ProcessingState.buffering ||
           state.processingState == ProcessingState.loading;
       if (_isBuffering != isPlayerBuffering && !isPlayerBuffering) {
         _isBuffering = false;
       }
       notifyListeners();
-    });
+    }));
   }
 
   Future<void> _loadFavorites() async {
@@ -273,12 +277,29 @@ class PlayerProvider extends ChangeNotifier {
     _trackStartTime = DateTime.now();
   }
 
+  void _scheduleAutoSkip(int requestId) {
+    if (requestId != _playRequestId) return;
+    if (_consecutiveAutoSkips >= 5 || (_queue.isEmpty && !_autoplay)) {
+      _isBuffering = false;
+      notifyListeners();
+      return;
+    }
+    _consecutiveAutoSkips += 1;
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (requestId != _playRequestId) return;
+      _isTransitioning = false;
+      skipNext();
+    });
+  }
+
   /// Primary playTrack implementation with instant resolution & zero lag
   Future<void> playTrack(Track track, {List<Track>? newQueue}) async {
+    final int requestId = ++_playRequestId;
     _recordListeningMetric();
 
     _currentTrack = track;
     if (newQueue != null) {
+      _consecutiveAutoSkips = 0;
       _queue.clear();
       // Natural playlist order: tracks following the tapped one go to queue first!
       final idx = newQueue.indexWhere((t) => t.id == track.id);
@@ -302,6 +323,9 @@ class PlayerProvider extends ChangeNotifier {
             !track.filePath.startsWith('http') ||
             track.filePath.contains('10.0.2.2'))) {
       final streamUrl = await _ytService.resolveStreamUrl(track.id.replaceFirst('yt:', ''));
+      if (requestId != _playRequestId) {
+        return; // A newer play request superseded this resolution
+      }
       if (streamUrl != null && streamUrl.isNotEmpty) {
         trackToPlay = Track(
           id: track.id,
@@ -321,11 +345,12 @@ class PlayerProvider extends ChangeNotifier {
         _isBuffering = false;
         notifyListeners();
         _errorController.add('Unable to stream "${track.title}". Playing next...');
-        Future.delayed(const Duration(milliseconds: 300), () => skipNext());
+        _scheduleAutoSkip(requestId);
         return;
       }
     }
 
+    if (requestId != _playRequestId) return;
     await _audioHandler.playTrack(trackToPlay);
 
     // Pre-cache next song in queue for zero-gap playback
@@ -542,7 +567,12 @@ class PlayerProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _playRequestId += 1;
     _sleepTimer?.cancel();
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    _subscriptions.clear();
     _errorController.close();
     _ytService.dispose();
     super.dispose();

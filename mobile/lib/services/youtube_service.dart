@@ -129,7 +129,7 @@ class YouTubeService {
               title: item['title'] as String? ?? 'Unknown Title',
               artist: item['artist'] as String? ?? 'YouTube',
               album: 'YouTube Music',
-              duration: Duration(seconds: item['duration'] as int? ?? 0),
+              duration: Duration(seconds: (item['duration'] as num?)?.toInt() ?? 0),
               filePath: '$_serverHost/api/youtube/stream/$rawId',
               thumbnailUrl: (item['thumbnail'] as String? ?? '').isNotEmpty
                   ? item['thumbnail'] as String
@@ -665,13 +665,26 @@ class YouTubeService {
         return (success: false, filePath: null, error: 'Could not obtain audio stream');
       }
 
-      // 2. Pick download directory
+      return await _downloadStreamToFile(streamUrl, track, ext: ext, onProgress: onProgress);
+    } catch (e) {
+      debugPrint('[YouTubeService] Download error: $e');
+      return (success: false, filePath: null, error: e.toString());
+    }
+  }
+
+  /// Download an audio stream URL directly to the device download directory.
+  Future<({bool success, String? filePath, String? error})> _downloadStreamToFile(
+    String streamUrl,
+    Track track, {
+    String ext = 'm4a',
+    void Function(double)? onProgress,
+  }) async {
+    try {
       final Directory? dir = await _getDownloadDirectory();
       if (dir == null) {
         return (success: false, filePath: null, error: 'Cannot access device storage');
       }
 
-      // 3. Sanitize filename
       final safeName = track.title
           .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')
           .replaceAll(RegExp(r'\s+'), ' ')
@@ -679,18 +692,17 @@ class YouTubeService {
       final safeArtist = track.artist
           .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')
           .trim();
-      final fileName = '$safeName - $safeArtist.$ext';
+      final fileName = '${safeName.isEmpty ? "track" : safeName} - ${safeArtist.isEmpty ? "unknown" : safeArtist}.$ext';
       final filePath = '${dir.path}/$fileName';
       final file = File(filePath);
 
-      // Skip if already downloaded
       if (await file.exists() && (await file.length()) > 50000) {
         debugPrint('[YouTubeService] Already downloaded: $filePath');
         return (success: true, filePath: filePath, error: null);
       }
 
-      // 4. Download file with progress
       final client = http.Client();
+      IOSink? sink;
       try {
         final request = http.Request('GET', Uri.parse(streamUrl));
         final response = await client.send(request).timeout(const Duration(seconds: 25));
@@ -700,7 +712,7 @@ class YouTubeService {
         }
 
         final contentLength = response.contentLength ?? 0;
-        final sink = file.openWrite();
+        sink = file.openWrite();
         int downloaded = 0;
 
         await for (final chunk in response.stream) {
@@ -713,16 +725,29 @@ class YouTubeService {
 
         await sink.flush();
         await sink.close();
+        sink = null;
+
+        if (downloaded == 0) {
+          if (await file.exists()) await file.delete();
+          return (success: false, filePath: null, error: 'Empty audio response');
+        }
 
         debugPrint('[YouTubeService] Downloaded successfully to: $filePath');
         return (success: true, filePath: filePath, error: null);
+      } catch (e) {
+        await sink?.close();
+        if (await file.exists()) {
+          try { await file.delete(); } catch (_) {}
+        }
+        rethrow;
       } finally {
         client.close();
       }
     } catch (e) {
-      debugPrint('[YouTubeService] Download error: $e');
+      debugPrint('[YouTubeService] Stream download error: $e');
       return (success: false, filePath: null, error: e.toString());
     }
+  }
   }
 
   Future<Directory?> _getDownloadDirectory() async {
@@ -764,23 +789,14 @@ class YouTubeService {
     return null;
   }
 
-  /// Legacy server-based download (kept for backwards compat)
+  /// Fallback: stream audio via the configured PC server directly to device local storage.
   Future<bool> downloadToLocal(Track track) async {
     if (_serverHost.isEmpty) return false;
     final cleanId = track.id.replaceFirst('yt:', '');
-    final ytUrl = 'https://www.youtube.com/watch?v=$cleanId';
+    if (cleanId.isEmpty) return false;
 
-    try {
-      final uri = Uri.parse('$_serverHost/api/download');
-      final response = await http.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({'url': ytUrl, 'media_type': 'audio'}),
-      ).timeout(const Duration(seconds: 8));
-
-      return response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
+    final streamProxyUrl = '$_serverHost/api/youtube/stream/$cleanId';
+    final res = await _downloadStreamToFile(streamProxyUrl, track, ext: 'm4a');
+    return res.success;
   }
 }

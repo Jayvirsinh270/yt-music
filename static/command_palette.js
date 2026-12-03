@@ -221,8 +221,8 @@
     {
       id: 'fs-true',
       category: 'modes',
-      title: 'Toggle Website Fullscreen (Shift+F / F11)',
-      subtitle: 'Open the entire Linus website in true browser fullscreen mode',
+      title: 'Toggle True Browser Fullscreen (F11)',
+      subtitle: 'Hide address bar and browser tabs for pure music immersion',
       icon: 'ph-bold ph-corners-out',
       color: '#94a3b8',
       badge: 'System',
@@ -751,8 +751,8 @@
       }
 
       const iconMarkup = item.artworkUrl
-        ? `<img src="${item.artworkUrl}" class="cmd-item-art" alt="Cover" loading="lazy" />`
-        : `<div class="cmd-item-icon" style="color:${item.color};background:${item.color}15"><i class="${item.icon}"></i></div>`;
+        ? `<img src="${escapeHtml(item.artworkUrl)}" class="cmd-item-art" alt="Cover" loading="lazy" />`
+        : `<div class="cmd-item-icon" style="color:${escapeHtml(item.color)};background:${escapeHtml(item.color)}15"><i class="${escapeHtml(item.icon)}"></i></div>`;
 
       html += `
         <div class="cmd-result-item ${isSelected ? 'active' : ''}" data-idx="${idx}" role="option" aria-selected="${isSelected}">

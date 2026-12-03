@@ -243,3 +243,29 @@ class TestOffsetsAndEndpoints:
         # Lead compensation shifts 5.00s earlier by 2 * 0.28 = 0.56s -> 4.44s
         assert res["lines"][0]["time"] < 5.0
         assert res["lines"][1]["time"] > res["lines"][0]["time"]
+
+
+def test_force_refresh_preserves_custom_lyrics(tmp_path):
+    with patch.object(lyrics_provider, "LYRICS_CACHE_DIR", tmp_path):
+        saved = lyrics_provider.save_custom_lyrics(
+            "yt:custom_test_1",
+            "Custom Artist",
+            "Custom Song",
+            "\n".join([
+                "[00:05.00] User edited line one",
+                "[00:10.00] User edited line two",
+                "[00:15.00] User edited line three",
+                "[00:20.00] User edited line four",
+            ]),
+        )
+        assert saved["source"] == "custom"
+
+        refreshed = lyrics_provider.fetch_lyrics(
+            "Custom Artist",
+            "Custom Song",
+            file_path="yt:custom_test_1",
+            force_refresh=True,
+        )
+        assert refreshed["found"] is True
+        assert refreshed["source"] == "custom"
+        assert "User edited line one" in refreshed["plain"]

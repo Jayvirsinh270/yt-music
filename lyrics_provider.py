@@ -15,6 +15,7 @@ import difflib
 import hashlib
 import json
 import re
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -27,7 +28,27 @@ LYRICS_CACHE_DIR = ROOT_DIR / "lyrics_cache"
 LYRICS_CACHE_DIR.mkdir(exist_ok=True)
 
 _memory_cache: dict[str, dict] = {}
+_cache_lock = threading.RLock()
 CACHE_TTL_SECONDS = 3600 * 24 * 30  # 30 days
+
+
+def _mem_get(key: str) -> dict | None:
+    with _cache_lock:
+        return _memory_cache.get(key)
+
+
+def _mem_set(key: str, value: dict) -> None:
+    with _cache_lock:
+        _memory_cache[key] = value
+
+
+def _mem_delete_matching(predicate) -> bool:
+    removed = False
+    with _cache_lock:
+        for k in [key for key in _memory_cache if predicate(key)]:
+            _memory_cache.pop(k, None)
+            removed = True
+    return removed
 
 LABEL_CHANNELS = {
     't-series', 'tseries', 'zee music company', 'sony music india', 'sonymusicindiavevo',
@@ -918,12 +939,17 @@ def clear_cached_lyrics(track_id: str, artist: str = "", title: str = "") -> boo
     artist_low = (artist or "").strip().lower()
     title_low = (title or "").strip().lower()
     cleaned_low = _clean_track_title(title or "").lower()
-    to_delete = [
-        k for k in list(_memory_cache.keys())
-        if (track_id and track_id in k) or (artist_low in k and (title_low in k or cleaned_low in k))
-    ]
-    for k in to_delete:
-        _memory_cache.pop(k, None)
+    if _mem_delete_matching(
+        lambda k: (track_id and track_id in k)
+        or (
+            (not artist_low or artist_low in k)
+            and (
+                (title_low and title_low in k)
+                or (cleaned_low and cleaned_low in k)
+            )
+            and (artist_low or title_low or cleaned_low)
+        )
+    ):
         removed = True
 
     return removed
@@ -982,11 +1008,10 @@ def save_custom_lyrics(track_id: str, artist: str, title: str, content: str) -> 
         pass
 
     # Clear matching RAM cache entries and store fresh one
-    to_delete = [k for k in list(_memory_cache.keys()) if track_id and track_id in k]
-    for k in to_delete:
-        _memory_cache.pop(k, None)
+    if track_id:
+        _mem_delete_matching(lambda k: track_id in k)
     cache_key = f"{(artist or '').lower()}___{_clean_track_title(title).lower()}___{track_id}___0"
-    _memory_cache[cache_key] = res
+    _mem_set(cache_key, res)
     return res
 
 
@@ -1019,9 +1044,8 @@ def align_and_cache_lyrics(artist: str, title: str, track_id: str, audio_path: s
         pass
 
     cleaned_title = _clean_track_title(title)
-    to_delete = [k for k in list(_memory_cache.keys()) if track_id and track_id in k]
-    for k in to_delete:
-        _memory_cache.pop(k, None)
+    if track_id:
+        _mem_delete_matching(lambda k: track_id in k)
     cache_key = f"{(artist or '').lower()}___{cleaned_title.lower()}___{track_id}___0"
     res = {
         "found": True,
@@ -1033,7 +1057,7 @@ def align_and_cache_lyrics(artist: str, title: str, track_id: str, audio_path: s
         "matched_ratio": result.get("matched_ratio", 1.0),
         "fetched_at": time.time()
     }
-    _memory_cache[cache_key] = res
+    _mem_set(cache_key, res)
     return res
 
 
@@ -1096,32 +1120,46 @@ def fetch_lyrics(
     cleaned_title = _clean_track_title(title)
 
     cache_key = f"{artist.lower()}___{cleaned_title.lower()}___{file_path}___{int(round(target_duration))}"
-    if not force_refresh and cache_key in _memory_cache:
-        cached = _memory_cache[cache_key]
-        if (time.time() - cached.get("fetched_at", 0)) < CACHE_TTL_SECONDS:
+    if not force_refresh:
+        cached = _mem_get(cache_key)
+        if cached and (time.time() - cached.get("fetched_at", 0)) < CACHE_TTL_SECONDS:
             return cached
 
-    # 1. Try local .lrc file in same directory as media file
+    # 1. Try local .lrc file in same directory as media file (only inside configured media folders)
     if file_path and not file_path.startswith("yt:"):
-        local_lrc = Path(file_path).with_suffix(".lrc")
-        if local_lrc.exists():
+        try:
+            from library_service import is_safe_media_path, DOWNLOADS
+            import db_store as _db
+            candidate_path = Path(file_path)
+            resolved_parent = candidate_path.resolve().parent
+            allowed_roots = [DOWNLOADS.resolve()]
             try:
-                content = local_lrc.read_text(encoding="utf-8", errors="ignore")
-                parsed = _parse_lrc(content)
-                if parsed:
-                    res = {
-                        "found": True,
-                        "synced": True,
-                        "lines": parsed,
-                        "plain": "\n".join(l["text"] for l in parsed if l["text"]),
-                        "source": "local",
-                        "raw_lrc": content,
-                        "fetched_at": time.time(),
-                    }
-                    _memory_cache[cache_key] = res
-                    return res
+                allowed_roots.extend(Path(r).expanduser().resolve() for r in _db.get_library_folders())
             except Exception:
                 pass
+            in_allowed_root = any(
+                resolved_parent == r or resolved_parent.is_relative_to(r)
+                for r in allowed_roots
+            )
+            if in_allowed_root or is_safe_media_path(candidate_path):
+                local_lrc = candidate_path.with_suffix(".lrc")
+                if local_lrc.exists():
+                    content = local_lrc.read_text(encoding="utf-8", errors="ignore")
+                    parsed = _parse_lrc(content)
+                    if parsed:
+                        res = {
+                            "found": True,
+                            "synced": True,
+                            "lines": parsed,
+                            "plain": "\n".join(l["text"] for l in parsed if l["text"]),
+                            "source": "local",
+                            "raw_lrc": content,
+                            "fetched_at": time.time(),
+                        }
+                        _mem_set(cache_key, res)
+                        return res
+        except Exception:
+            pass
 
     cache_prefix = _get_cache_filename(artist, title, file_path)
 
@@ -1130,18 +1168,31 @@ def fetch_lyrics(
         disk_cached = _read_from_disk_cache(cache_prefix, target_duration=target_duration)
         if disk_cached:
             _attach_variant_warning(disk_cached, title, target_duration)
-            _memory_cache[cache_key] = disk_cached
+            _mem_set(cache_key, disk_cached)
             return disk_cached
     else:
         # Respect user-saved custom / auto-aligned lyrics only if not explicitly cleared;
-        # force_refresh clears remote-fetched cache so fresh search runs.
-        for ext in (".lrc", ".txt", ".meta.json"):
-            f = cache_prefix.with_suffix(ext)
-            if f.exists():
-                try:
-                    f.unlink()
-                except Exception:
-                    pass
+        # force_refresh clears only remote-fetched cache so fresh search runs.
+        meta_file = cache_prefix.with_suffix(".meta.json")
+        preserved_source = ""
+        if meta_file.exists():
+            try:
+                preserved_source = json.loads(meta_file.read_text(encoding="utf-8")).get("source", "")
+            except Exception:
+                preserved_source = ""
+        if preserved_source in ("custom", "auto_aligned"):
+            disk_cached = _read_from_disk_cache(cache_prefix, target_duration=target_duration)
+            if disk_cached:
+                _mem_set(cache_key, disk_cached)
+                return disk_cached
+        else:
+            for ext in (".lrc", ".txt", ".meta.json"):
+                f = cache_prefix.with_suffix(ext)
+                if f.exists():
+                    try:
+                        f.unlink()
+                    except Exception:
+                        pass
 
     # 3. Extract multi-stage candidates & expected target lists for scoring
     candidates = _extract_query_candidates(artist, title)
@@ -1162,7 +1213,7 @@ def fetch_lyrics(
                     res["fetched_at"] = time.time()
                     _attach_variant_warning(res, title, target_duration)
                     _save_to_disk_cache(cache_prefix, res)
-                    _memory_cache[cache_key] = res
+                    _mem_set(cache_key, res)
                     return res
                 elif not best_plain_fallback:
                     best_plain_fallback = res
@@ -1183,7 +1234,7 @@ def fetch_lyrics(
                     res["fetched_at"] = time.time()
                     _attach_variant_warning(res, title, target_duration)
                     _save_to_disk_cache(cache_prefix, res)
-                    _memory_cache[cache_key] = res
+                    _mem_set(cache_key, res)
                     return res
                 elif not best_plain_fallback:
                     best_plain_fallback = res
@@ -1204,7 +1255,7 @@ def fetch_lyrics(
                     res["fetched_at"] = time.time()
                     _attach_variant_warning(res, title, target_duration)
                     _save_to_disk_cache(cache_prefix, res)
-                    _memory_cache[cache_key] = res
+                    _mem_set(cache_key, res)
                     return res
                 elif not best_plain_fallback:
                     best_plain_fallback = res
@@ -1215,14 +1266,14 @@ def fetch_lyrics(
         if yt_res and yt_res.get("found"):
             yt_res["fetched_at"] = time.time()
             _save_to_disk_cache(cache_prefix, yt_res)
-            _memory_cache[cache_key] = yt_res
+            _mem_set(cache_key, yt_res)
             return yt_res
 
     # 8. Return best validated plain-text match from LRCLIB/NetEase if found
     if best_plain_fallback:
         best_plain_fallback["fetched_at"] = time.time()
         _save_to_disk_cache(cache_prefix, best_plain_fallback)
-        _memory_cache[cache_key] = best_plain_fallback
+        _mem_set(cache_key, best_plain_fallback)
         return best_plain_fallback
 
     # 9. Fallback to lyrics.ovh (Plain text)
@@ -1240,7 +1291,7 @@ def fetch_lyrics(
                     "fetched_at": time.time(),
                 }
                 _save_to_disk_cache(cache_prefix, res)
-                _memory_cache[cache_key] = res
+                _mem_set(cache_key, res)
                 return res
 
     # Not found
@@ -1253,7 +1304,7 @@ def fetch_lyrics(
         "raw_lrc": "",
         "fetched_at": time.time(),
     }
-    _memory_cache[cache_key] = empty_res
+    _mem_set(cache_key, empty_res)
     return empty_res
 
 

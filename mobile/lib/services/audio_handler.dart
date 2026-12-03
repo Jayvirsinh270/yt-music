@@ -9,6 +9,9 @@ class LinusAudioHandler extends BaseAudioHandler with SeekHandler {
   Track? _currentTrack;
   Track? get currentTrack => _currentTrack;
 
+  StreamSubscription<PlaybackEvent>? _playbackEventSub;
+  StreamSubscription<PlayerState>? _playerStateSub;
+
   // Custom callbacks
   void Function()? onTrackCompleted;
   void Function()? onSkipNext;
@@ -21,7 +24,7 @@ class LinusAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _initStreams() {
     // Pipe just_audio state to audio_service PlaybackState
-    _player.playbackEventStream.listen((PlaybackEvent event) {
+    _playbackEventSub = _player.playbackEventStream.listen((PlaybackEvent event) {
       final playing = _player.playing;
       final processingState = _mapProcessingState(_player.processingState);
 
@@ -50,7 +53,7 @@ class LinusAudioHandler extends BaseAudioHandler with SeekHandler {
     });
 
     // Listen for completion to trigger next song or autoplay
-    _player.playerStateStream.listen((state) {
+    _playerStateSub = _player.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
         onTrackCompleted?.call();
       }
@@ -136,6 +139,10 @@ class LinusAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> disposePlayer() async {
+    await _playbackEventSub?.cancel();
+    await _playerStateSub?.cancel();
+    _playbackEventSub = null;
+    _playerStateSub = null;
     await _player.dispose();
   }
 }

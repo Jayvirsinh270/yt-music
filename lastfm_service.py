@@ -39,18 +39,22 @@ def _call_api(params: dict, method: str = "GET", session_key: str = "") -> dict:
     if not api_key:
         return {"error": "Last.fm API key not configured. Set LASTFM_API_KEY and LASTFM_API_SECRET in .env"}
 
-    params["api_key"] = api_key
-    params["format"] = "json"
+    req_params = dict(params)
+    req_params["api_key"] = api_key
+    req_params["format"] = "json"
     if session_key:
-        params["sk"] = session_key
-        if api_secret:
-            params["api_sig"] = _build_signature(params, api_secret)
+        req_params["sk"] = session_key
+
+    # Signed methods (session calls and auth.getSession / auth.getMobileSession) require api_sig
+    needs_sig = bool(session_key) or req_params.get("method") in ("auth.getSession", "auth.getMobileSession")
+    if needs_sig and api_secret:
+        req_params["api_sig"] = _build_signature(req_params, api_secret)
 
     try:
         if method == "POST":
-            resp = requests.post(LASTFM_API_URL, data=params, timeout=10)
+            resp = requests.post(LASTFM_API_URL, data=req_params, timeout=10)
         else:
-            resp = requests.get(LASTFM_API_URL, params=params, timeout=10)
+            resp = requests.get(LASTFM_API_URL, params=req_params, timeout=10)
         return resp.json()
     except requests.RequestException as e:
         logger.warning(f"[Last.fm] API call failed: {e}")

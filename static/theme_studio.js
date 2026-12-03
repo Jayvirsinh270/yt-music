@@ -2128,13 +2128,16 @@ function renderFolderThumbnails() {
     return;
   }
 
+  const esc = window.escapeHtml || (v => String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c])));
   container.innerHTML = folderWallpaperItems.map((item, idx) => {
     const isActive = idx === currentFolderSlideIndex;
+    const safeName = esc(item.name);
+    const safeUrl = esc(item.blobUrl);
     return `
-      <div class="folder-thumb-card ${isActive ? 'active' : ''}" data-idx="${idx}" style="background-image:url('${item.blobUrl}')" title="${item.name}">
+      <div class="folder-thumb-card ${isActive ? 'active' : ''}" data-idx="${idx}" style="background-image:url('${safeUrl}')" title="${safeName}">
         ${isActive ? '<span class="thumb-badge-active"><i class="ph-fill ph-check"></i> Active</span>' : ''}
         <button type="button" class="thumb-delete-btn" data-delete-idx="${idx}" title="Remove photo from slideshow">✕</button>
-        <span class="thumb-name-label">${item.name}</span>
+        <span class="thumb-name-label">${safeName}</span>
       </div>
     `;
   }).join('');

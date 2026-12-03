@@ -18,36 +18,59 @@ function getStandbyAudio() {
 // Proxied audio interface so all existing code references to `audio` dynamically
 // operate on whichever deck is currently active!
 const _audioRegisteredListeners = new Map();
+const _audioWrappedByType = new Map();
+
+function _getTypeListenerMap(type) {
+  let m = _audioWrappedByType.get(type);
+  if (!m) {
+    m = new Map();
+    _audioWrappedByType.set(type, m);
+  }
+  return m;
+}
 
 const audio = new Proxy(_audioA, {
   get(target, prop, receiver) {
     const active = getActiveAudio();
     if (prop === 'addEventListener') {
       return function(type, listener, options) {
+        if (typeof listener !== 'function') return;
         if (!_audioRegisteredListeners.has(type)) {
           _audioRegisteredListeners.set(type, new Set());
         }
         _audioRegisteredListeners.get(type).add(listener);
 
-        _audioA.addEventListener(type, function(e) {
+        const typeMap = _getTypeListenerMap(type);
+        if (typeMap.has(listener)) return;
+
+        const wrapperA = function(e) {
           if (activeDeck === 'A' || e.__forceCrossfade) {
             listener.call(_audioA, e);
           }
-        }, options);
+        };
+        const wrapperB = function(e) {
+          if (activeDeck === 'B' || e.__forceCrossfade) {
+            listener.call(_audioB, e);
+          }
+        };
+        typeMap.set(listener, { wrapperA, wrapperB });
 
-        if (_audioB) {
-          _audioB.addEventListener(type, function(e) {
-            if (activeDeck === 'B' || e.__forceCrossfade) {
-              listener.call(_audioB, e);
-            }
-          }, options);
-        }
+        _audioA.addEventListener(type, wrapperA, options);
+        if (_audioB) _audioB.addEventListener(type, wrapperB, options);
       };
     }
     if (prop === 'removeEventListener') {
       return function(type, listener, options) {
-        _audioA.removeEventListener(type, listener, options);
-        if (_audioB) _audioB.removeEventListener(type, listener, options);
+        const typeMap = _audioWrappedByType.get(type);
+        const wrapped = typeMap?.get(listener);
+        if (wrapped) {
+          _audioA.removeEventListener(type, wrapped.wrapperA, options);
+          if (_audioB) _audioB.removeEventListener(type, wrapped.wrapperB, options);
+          typeMap.delete(listener);
+        } else {
+          _audioA.removeEventListener(type, listener, options);
+          if (_audioB) _audioB.removeEventListener(type, listener, options);
+        }
         if (_audioRegisteredListeners.has(type)) {
           _audioRegisteredListeners.get(type).delete(listener);
         }
@@ -80,6 +103,26 @@ window.state = state;
 
 let queue = [];
 let currentIndex = -1;
+Object.defineProperties(window, {
+  queue: {
+    get: () => queue,
+    set: (val) => { queue = Array.isArray(val) ? val : []; },
+    configurable: true,
+  },
+  currentIndex: {
+    get: () => currentIndex,
+    set: (val) => { currentIndex = Number.isFinite(val) ? val : -1; },
+    configurable: true,
+  },
+});
+
+function _encodeTrackIdHex(id) {
+  if (!id) return '';
+  return Array.from(new TextEncoder().encode(String(id)))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+window._encodeTrackIdHex = _encodeTrackIdHex;
 let shuffleOn = false;
 let repeatMode = 'none'; // 'none' | 'one' | 'all'
 let toastTimer;
@@ -418,8 +461,8 @@ function restoreLastPlaybackSession(trackId, position) {
   $('#now-title').textContent = track.title;
   $('#now-artist').textContent = track.artist;
   if (track.has_artwork && track.artwork_url) {
-    $('#now-art').innerHTML = `<img src="${track.artwork_url}" alt="Artwork" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
-    $('#album-art-box').innerHTML = `<img src="${track.artwork_url}" alt="Artwork" style="width:100%;height:100%;object-fit:cover;border-radius:50%;box-shadow:0 0 20px rgba(0,0,0,0.6);">`;
+    $('#now-art').innerHTML = `<img src="${escapeHtml(track.artwork_url)}" alt="Artwork" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+    $('#album-art-box').innerHTML = `<img src="${escapeHtml(track.artwork_url)}" alt="Artwork" style="width:100%;height:100%;object-fit:cover;border-radius:50%;box-shadow:0 0 20px rgba(0,0,0,0.6);">`;
   } else {
     $('#now-art').innerHTML = `<i class="ph-fill ph-music-notes"></i>`;
     $('#album-art-box').innerHTML = `<i class="ph-fill ph-music-notes-simple"></i>`;
@@ -865,7 +908,7 @@ function _buildTrackRowHtml(t, i, currentPlayingId, isFavView = false) {
     <span class="track-num">${isPlaying ? waveBadge : String(i+1).padStart(2,'0')}</span>
     <div class="track-thumb">
       ${t.has_artwork && t.artwork_url
-        ? `<img src="${t.artwork_url}" alt="" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px;">`
+        ? `<img src="${escapeHtml(t.artwork_url)}" alt="" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px;">`
         : `<span style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(255,255,255,0.07);"><i class="ph ph-music-note" style="color:#888;font-size:16px;"></i></span>`}
     </div>
     <div class="track-title-cell">
@@ -1198,7 +1241,7 @@ function renderPlaylists() {
     const count = trackIds.length;
     const firstTrack = trackById(trackIds[0]);
     const coverHtml = firstTrack && firstTrack.has_artwork && firstTrack.artwork_url
-      ? `<img src="${firstTrack.artwork_url}" alt="Cover">`
+      ? `<img src="${escapeHtml(firstTrack.artwork_url)}" alt="Cover">`
       : `<i class="ph-fill ph-playlist"></i>`;
 
     return `
@@ -1295,7 +1338,7 @@ function openFolderPlaylistDetail(folderName, trackIds, filterQuery = '') {
       <span class="track-num">${String(i + 1).padStart(2, '0')}</span>
       <div class="track-thumb">
         ${t.has_artwork && t.artwork_url
-          ? `<img src="${t.artwork_url}" alt="" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px;">`
+          ? `<img src="${escapeHtml(t.artwork_url)}" alt="" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px;">`
           : `<span style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(255,255,255,0.07);"><i class="ph ph-music-note" style="color:#888;font-size:16px;"></i></span>`}
       </div>
       <div class="track-title-cell">
@@ -1417,7 +1460,7 @@ function openPlaylistDetail(name, filterQuery = '') {
   // Cover Art
   const firstTrack = allTracks.find(t => t.artwork_url) || allTracks[0];
   $('#playlist-detail-cover').innerHTML = (firstTrack && firstTrack.artwork_url)
-    ? `<img src="${firstTrack.artwork_url}" alt="Cover">`
+    ? `<img src="${escapeHtml(firstTrack.artwork_url)}" alt="Cover">`
     : `<i class="ph-fill ph-playlist"></i>`;
 
   const trackListEl = $('#playlist-track-list');
@@ -1454,7 +1497,7 @@ function openPlaylistDetail(name, filterQuery = '') {
       <span class="track-num">${isPlaying ? waveBadge : String(i+1).padStart(2,'0')}</span>
       <div class="track-thumb">
         ${t.artwork_url
-          ? `<img src="${t.artwork_url}" alt="" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px;">`
+          ? `<img src="${escapeHtml(t.artwork_url)}" alt="" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px;">`
           : `<span style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(255,255,255,0.07);"><i class="ph ph-music-note" style="color:#888;font-size:16px;"></i></span>`}
       </div>
       <div class="track-title-cell">
@@ -2639,7 +2682,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ── Wire Hero Deck Secondary Actions ──
-$('#hero-prev')?.addEventListener('click', () => $('#prev')?.click());
+$('#hero-prev')?.addEventListener('click', () => $('#previous')?.click());
 $('#hero-next')?.addEventListener('click', () => $('#next')?.click());
 $('#hero-open-queue')?.addEventListener('click', () => {
   const playlistsBtn = document.querySelector('[data-view="playlists"]');
@@ -2751,7 +2794,7 @@ function syncNowPlayingUI(track) {
   const id = track.id;
   $('#now-title').textContent = track.title || 'Unknown Title';
   $('#now-artist').textContent = track.artist || 'Unknown Artist';
-  const artUrl = track.artwork_url || track.thumbnail || track.thumbnail_url || (track.has_artwork && track.id ? `/api/track/${encodeURIComponent(track.id)}/artwork` : (track.video_id ? `https://i.ytimg.com/vi/${track.video_id}/hqdefault.jpg` : (track.id && String(track.id).startsWith('yt:') ? `https://i.ytimg.com/vi/${String(track.id).replace('yt:','')}/hqdefault.jpg` : '')));
+  const artUrl = track.artwork_url || track.thumbnail || track.thumbnail_url || (track.has_artwork && track.id ? `/api/artwork/${_encodeTrackIdHex(track.id)}` : (track.video_id ? `https://i.ytimg.com/vi/${track.video_id}/hqdefault.jpg` : (track.id && String(track.id).startsWith('yt:') ? `https://i.ytimg.com/vi/${String(track.id).replace('yt:','')}/hqdefault.jpg` : '')));
   if (artUrl) {
     $('#now-art').innerHTML = `<img src="${escapeHtml(artUrl)}" alt="Artwork" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
     $('#album-art-box').innerHTML = `<img src="${escapeHtml(artUrl)}" alt="Artwork" style="width:100%;height:100%;object-fit:cover;border-radius:50%;box-shadow:0 0 20px rgba(0,0,0,0.6);">`;
@@ -2792,6 +2835,7 @@ function syncNowPlayingUI(track) {
     state.history = [id, ...state.history.filter(k => k !== id)].slice(0, 100);
     saveState();
   }
+  window.LinusLastFM?.onTrackStart?.(track);
   renderQueue();
   loadLyricsInline(track);
   updateMediaSessionMetadata(track);
@@ -3981,7 +4025,7 @@ function setDiscoveryMode(mode, refreshQueue = true) {
   state.user_settings.discovery_mode = mode;
 
   // Persist preference to database
-  api('/api/user-settings', {
+  api('/api/settings', {
     method: 'POST',
     body: JSON.stringify({ discovery_mode: mode })
   }).catch(() => {});
@@ -4348,7 +4392,7 @@ function toggleFavorite(id, clickX, clickY) {
   syncNowPlayingFavorite(id);
   saveState();
   renderTracks(state.tracks.filter(t => t.media_type !== 'video'));
-  if ($('#favorite-view') && !$('#favorite-view').classList.contains('hidden')) {
+  if ($('#favorites-view') && !$('#favorites-view').classList.contains('hidden')) {
     renderFavorites();
   }
 }
@@ -4610,6 +4654,9 @@ async function pollDownloadsStatus(jobId) {
     if (data.status === 'done') {
       notify('Download complete!');
       hydrate(data); // data has {tracks, state, categories} at top level
+    } else if (data.status === 'error' || data.status === 'cancelled') {
+      notify(data.status === 'cancelled' ? 'Download cancelled.' : `Download error: ${data.error || 'Unknown error'}`);
+      renderDownloadsView();
     } else {
       setTimeout(() => pollDownloadsStatus(jobId), 1000);
     }
@@ -5688,6 +5735,7 @@ window.toggleTrueFullscreen = window.toggleTrueFullscreen || function() {};
 audio.addEventListener('timeupdate', () => {
   const cur = audio.currentTime || 0;
   const dur = audio.duration || queue[currentIndex]?.duration || 0;
+  window.LinusLastFM?.onTimeUpdate?.(cur, dur);
   if (typeof _telemetryMaxTimePlayed !== 'undefined') {
     _telemetryMaxTimePlayed = Math.max(_telemetryMaxTimePlayed, cur);
   }
@@ -7469,5 +7517,7 @@ window.renderRecCard = renderRecCard;
 window.playById = playById;
 window.renderQueue = renderQueue;
 window.togglePlayGlobal = togglePlayGlobal;
+window.toggleFavorite = toggleFavorite;
+window.addToQueue = addToQueue;
 window.startTrackRadio = startTrackRadio;
 window.startAutoDJCrossfade = startAutoDJCrossfade;

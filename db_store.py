@@ -370,44 +370,86 @@ def get_state() -> dict:
     }
 
 
+def _save_user_settings_in_tx(conn: sqlite3.Connection, settings: dict) -> bool:
+    if not isinstance(settings, dict):
+        return False
+    now = time.time()
+    rows = []
+    for k, v in settings.items():
+        if not k:
+            continue
+        if k in ("custom_theme", "fs_theme"):
+            v = _clean_theme_dict(v)
+        val_str = json.dumps(v) if not isinstance(v, str) else v
+        rows.append((k, val_str, now))
+    if rows:
+        conn.executemany(
+            "INSERT OR REPLACE INTO user_settings (key, value, updated_at) VALUES (?, ?, ?)",
+            rows
+        )
+    return True
+
+
+def _save_playback_queue_in_tx(conn: sqlite3.Connection, queue_data: dict | list, current_index: int = 0) -> bool:
+    payload = {
+        "queue": queue_data if isinstance(queue_data, list) else queue_data.get("queue", []),
+        "currentIndex": current_index if isinstance(queue_data, list) else queue_data.get("currentIndex", current_index)
+    }
+    conn.execute(
+        "INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)",
+        ("playback_queue", json.dumps(payload))
+    )
+    return True
+
+
 def save_state_dict(state_dict: dict):
-    """Saves any incoming state dictionary into SQLite."""
+    """Saves any incoming state dictionary into SQLite atomically without nested transactions."""
     conn = get_db()
+    now = time.time()
     with conn:
-        # 1. Playlists
+        # 1. Playlists (including deletions for playlists removed in incoming state)
         if "playlists" in state_dict and isinstance(state_dict["playlists"], dict):
+            incoming_names = [name for name in state_dict["playlists"].keys() if name]
+            if incoming_names:
+                placeholders = ",".join("?" for _ in incoming_names)
+                conn.execute(f"DELETE FROM playlist_tracks WHERE playlist_name NOT IN ({placeholders})", incoming_names)
+                conn.execute(f"DELETE FROM playlists WHERE name NOT IN ({placeholders})", incoming_names)
+            else:
+                conn.execute("DELETE FROM playlist_tracks")
+                conn.execute("DELETE FROM playlists")
+
             for name, track_list in state_dict["playlists"].items():
                 if not name:
                     continue
-                conn.execute("INSERT OR IGNORE INTO playlists (name, created_at) VALUES (?, ?)", (name, time.time()))
+                conn.execute("INSERT OR IGNORE INTO playlists (name, created_at) VALUES (?, ?)", (name, now))
                 conn.execute("DELETE FROM playlist_tracks WHERE playlist_name = ?", (name,))
                 if isinstance(track_list, list):
                     for idx, tid in enumerate(track_list):
                         if tid:
                             conn.execute(
                                 "INSERT OR REPLACE INTO playlist_tracks (playlist_name, track_id, position, added_at) VALUES (?, ?, ?, ?)",
-                                (name, tid, idx, time.time())
+                                (name, tid, idx, now)
                             )
 
         # 2. Favorites
         if "favorites" in state_dict and isinstance(state_dict["favorites"], list):
             conn.execute("DELETE FROM favorites")
-            for tid in state_dict["favorites"]:
+            for idx, tid in enumerate(reversed(state_dict["favorites"])):
                 if tid:
-                    conn.execute("INSERT OR REPLACE INTO favorites (track_id, added_at) VALUES (?, ?)", (tid, time.time()))
+                    conn.execute("INSERT OR REPLACE INTO favorites (track_id, added_at) VALUES (?, ?)", (tid, now + idx * 1e-4))
 
-        # 3. History
+        # 3. History (get_state returns newest-first, so insert oldest-first to preserve order on id DESC)
         if "history" in state_dict and isinstance(state_dict["history"], list):
             conn.execute("DELETE FROM history")
-            for tid in state_dict["history"][-100:]:
+            for tid in reversed(state_dict["history"][:100]):
                 if tid:
-                    conn.execute("INSERT INTO history (track_id, played_at) VALUES (?, ?)", (tid, time.time()))
+                    conn.execute("INSERT INTO history (track_id, played_at) VALUES (?, ?)", (tid, now))
 
         # 4. Positions
         if "positions" in state_dict and isinstance(state_dict["positions"], dict):
             for tid, pos in state_dict["positions"].items():
                 if tid and isinstance(pos, (int, float)):
-                    conn.execute("INSERT OR REPLACE INTO positions (track_id, position, updated_at) VALUES (?, ?, ?)", (tid, float(pos), time.time()))
+                    conn.execute("INSERT OR REPLACE INTO positions (track_id, position, updated_at) VALUES (?, ?, ?)", (tid, float(pos), now))
 
         # 5. Track Categories
         if "track_categories" in state_dict and isinstance(state_dict["track_categories"], dict):
@@ -419,15 +461,15 @@ def save_state_dict(state_dict: dict):
         # 6. Library Folders
         if "library_folders" in state_dict and isinstance(state_dict["library_folders"], list):
             conn.execute("DELETE FROM library_folders")
-            for f in state_dict["library_folders"]:
+            for idx, f in enumerate(state_dict["library_folders"]):
                 if f:
-                    conn.execute("INSERT OR REPLACE INTO library_folders (folder_path, added_at) VALUES (?, ?)", (f, time.time()))
+                    conn.execute("INSERT OR REPLACE INTO library_folders (folder_path, added_at) VALUES (?, ?)", (f, now + idx * 1e-4))
 
         # 7. Lyrics
         if "lyrics" in state_dict and isinstance(state_dict["lyrics"], dict):
             for tid, l_content in state_dict["lyrics"].items():
                 if tid and l_content:
-                    conn.execute("INSERT OR REPLACE INTO custom_lyrics (track_id, content, updated_at) VALUES (?, ?, ?)", (tid, l_content, time.time()))
+                    conn.execute("INSERT OR REPLACE INTO custom_lyrics (track_id, content, updated_at) VALUES (?, ?, ?)", (tid, l_content, now))
 
         # 8. Scalar keys
         if "last_played_track_id" in state_dict:
@@ -435,15 +477,15 @@ def save_state_dict(state_dict: dict):
         if "last_played_position" in state_dict:
             conn.execute("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)", ("last_played_position", str(state_dict["last_played_position"] or 0)))
 
-        # 9. Playback queue
+        # 9. Playback queue (in same transaction)
         if "playback_queue" in state_dict:
             pq = state_dict["playback_queue"]
             if isinstance(pq, (dict, list)):
-                save_playback_queue(pq)
+                _save_playback_queue_in_tx(conn, pq)
 
-        # 10. User settings
+        # 10. User settings (in same transaction)
         if "user_settings" in state_dict and isinstance(state_dict["user_settings"], dict):
-            save_user_settings(state_dict["user_settings"])
+            _save_user_settings_in_tx(conn, state_dict["user_settings"])
 
 
 # ---------------------------------------------------------------------------
@@ -647,7 +689,7 @@ def add_track_to_playlist(name: str, track_id: str, position: int | None = None)
     conn = get_db()
     try:
         with conn:
-            create_playlist(name)
+            conn.execute("INSERT OR IGNORE INTO playlists (name, created_at) VALUES (?, ?)", (name, time.time()))
             if position is None:
                 cur = conn.cursor()
                 cur.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlist_name = ?", (name,))
@@ -858,6 +900,16 @@ def upsert_track_metadata(
         return False
     conn = get_db()
     now = time.time()
+    title_str = (title or "").strip()
+    artist_str = (artist or "Unknown").strip() or "Unknown"
+    artist_raw = (artist or "").strip()
+    album_str = (album or "").strip()
+    genre_str = (genre or "").strip()
+    dur_val = float(duration or 0.0)
+    art_str = (artwork_url or "").strip()
+    source_str = (source or "").strip()
+    mtime_val = float(file_mtime or 0.0)
+    size_val = int(file_size or 0)
     try:
         with conn:
             conn.execute("""
@@ -874,17 +926,17 @@ def upsert_track_metadata(
                     file_size = CASE WHEN ? > 0 THEN ? ELSE file_size END,
                     updated_at = ?
             """, (
-                track_id, title.strip(), (artist or "Unknown").strip(), album.strip(), genre.strip(),
-                float(duration or 0.0), artwork_url.strip(), 1 if is_online else 0, source.strip(),
-                float(file_mtime or 0.0), int(file_size or 0), now,
-                title.strip(), title.strip(),
-                artist.strip(), artist.strip(), artist.strip(),
-                album.strip(), album.strip(),
-                genre.strip(), genre.strip(),
-                float(duration or 0.0), float(duration or 0.0),
-                artwork_url.strip(), artwork_url.strip(),
-                float(file_mtime or 0.0), float(file_mtime or 0.0),
-                int(file_size or 0), int(file_size or 0),
+                track_id, title_str, artist_str, album_str, genre_str,
+                dur_val, art_str, 1 if is_online else 0, source_str,
+                mtime_val, size_val, now,
+                title_str, title_str,
+                artist_raw, artist_raw, artist_raw,
+                album_str, album_str,
+                genre_str, genre_str,
+                dur_val, dur_val,
+                art_str, art_str,
+                mtime_val, mtime_val,
+                size_val, size_val,
                 now
             ))
         return True

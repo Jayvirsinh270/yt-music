@@ -31,6 +31,8 @@ def get_all_artists() -> list[dict[str, Any]]:
     artists_map: dict[str, dict[str, Any]] = {}
 
     for t in tracks:
+        if t.get("missing"):
+            continue
         raw_artist = t.get("artist") or "Unknown Artist"
         # Split multi-artist tags if separated by standard delimiters for primary categorization
         artist_name = _normalize_name(raw_artist)
@@ -84,8 +86,10 @@ def get_artist_profile(artist_name: str) -> dict[str, Any] | None:
     artwork_url = ""
 
     for t in tracks:
+        if t.get("missing"):
+            continue
         a = (t.get("artist") or "").strip().lower()
-        if a == target or target in a:
+        if a == target:
             artist_tracks.append(t)
             if not artwork_url and (t.get("artwork_url") or t.get("has_artwork")):
                 artwork_url = t.get("artwork_url") or ""
@@ -143,6 +147,8 @@ def get_all_albums() -> list[dict[str, Any]]:
     albums_map: dict[str, dict[str, Any]] = {}
 
     for t in tracks:
+        if t.get("missing"):
+            continue
         album_name = _normalize_name(t.get("album") or "Unknown Album")
         artist_name = _normalize_name(t.get("artist") or "Various Artists")
         key = f"{album_name}:::{artist_name}".lower()
@@ -180,8 +186,10 @@ def get_album_details(album_name: str) -> dict[str, Any] | None:
     primary_artist = ""
 
     for t in tracks:
+        if t.get("missing"):
+            continue
         alb = (t.get("album") or "").strip().lower()
-        if alb == target or target in alb:
+        if alb == target:
             album_tracks.append(t)
             if not artwork_url and (t.get("artwork_url") or t.get("has_artwork")):
                 artwork_url = t.get("artwork_url") or ""

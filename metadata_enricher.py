@@ -11,6 +11,7 @@ Updates local database records with rich artwork, album names, genres, and relea
 
 import json
 import logging
+import re
 import threading
 import time
 import urllib.parse
@@ -42,9 +43,9 @@ def query_itunes_metadata(title: str, artist: str = "") -> Optional[dict[str, An
     if not title:
         return None
 
-    # Clean query (remove file extensions, feat, brackets)
-    clean_title = title.split(".")[0].strip()
-    term = f"{clean_title} {artist}".strip() if artist and artist != "Unknown Artist" else clean_title
+    # Clean query (strip only known audio/video extensions, preserving titles like "Mr. Brightside")
+    clean_title = re.sub(r"\.(mp3|m4a|flac|wav|ogg|opus|mp4|webm|mkv)$", "", title, flags=re.IGNORECASE).strip()
+    term = f"{clean_title} {artist}".strip() if artist and artist not in ("Unknown Artist", "Local collection") else clean_title
 
     url = f"https://itunes.apple.com/search?term={urllib.parse.quote(term)}&entity=song&limit=1"
     headers = {"User-Agent": _USER_AGENT}
@@ -88,9 +89,11 @@ def query_musicbrainz_metadata(title: str, artist: str = "") -> Optional[dict[st
     if not title:
         return None
 
-    query_parts = [f'recording:"{title}"']
-    if artist and artist != "Unknown Artist":
-        query_parts.append(f'artist:"{artist}"')
+    safe_title = title.replace('"', '\\"')
+    query_parts = [f'recording:"{safe_title}"']
+    if artist and artist not in ("Unknown Artist", "Local collection"):
+        safe_artist = artist.replace('"', '\\"')
+        query_parts.append(f'artist:"{safe_artist}"')
     q_str = " AND ".join(query_parts)
 
     url = f"https://musicbrainz.org/ws/2/recording/?query={urllib.parse.quote(q_str)}&fmt=json&limit=1"
@@ -132,7 +135,12 @@ def enrich_track(track: dict[str, Any]) -> dict[str, Any]:
     Returns the enriched track dict (and saves changes to database if updated).
     """
     needs_art = not track.get("artwork_url") and not track.get("has_artwork")
-    needs_meta = not track.get("artist") or track.get("artist") == "Unknown Artist" or not track.get("album")
+    needs_meta = (
+        not track.get("artist")
+        or track.get("artist") in ("Unknown Artist", "Local collection")
+        or not track.get("album")
+        or track.get("album") in ("Unknown Album", "Local files")
+    )
 
     if not needs_art and not needs_meta:
         return track
@@ -156,11 +164,11 @@ def enrich_track(track: dict[str, Any]) -> dict[str, Any]:
         track["has_artwork"] = True
         updated = True
 
-    if (not track.get("album") or track.get("album") == "Unknown Album") and info.get("album"):
+    if (not track.get("album") or track.get("album") in ("Unknown Album", "Local files")) and info.get("album"):
         track["album"] = info["album"]
         updated = True
 
-    if (not track.get("artist") or track.get("artist") == "Unknown Artist") and info.get("artist"):
+    if (not track.get("artist") or track.get("artist") in ("Unknown Artist", "Local collection")) and info.get("artist"):
         track["artist"] = info["artist"]
         updated = True
 

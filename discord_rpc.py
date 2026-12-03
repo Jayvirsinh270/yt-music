@@ -37,7 +37,7 @@ class DiscordRPCClient:
         self._running = False
         self._worker_thread = None
         self._queue = queue.Queue(maxsize=30)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._current_activity = None
         self._last_reconnect_attempt = 0
         self._reconnect_interval = 15.0  # seconds between connect attempts if Discord not open
@@ -55,8 +55,12 @@ class DiscordRPCClient:
     def stop(self):
         """Stops the RPC worker thread and disconnects."""
         self._running = False
-        self._queue.put(("STOP", None))
-        self._disconnect()
+        try:
+            self._queue.put_nowait(("STOP", None))
+        except queue.Full:
+            pass
+        with self._lock:
+            self._disconnect()
 
     def set_enabled(self, enabled: bool):
         """Enable or disable Discord RPC."""
@@ -98,10 +102,15 @@ class DiscordRPCClient:
                     if os.path.exists(sock_path):
                         try:
                             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                            s.settimeout(3.0)
                             s.connect(sock_path)
                             self.pipe = s
                             return True
                         except (OSError, socket.error):
+                            try:
+                                s.close()
+                            except Exception:
+                                pass
                             continue
             return False
 
@@ -158,52 +167,57 @@ class DiscordRPCClient:
 
     def _connect(self) -> bool:
         """Handshakes with Discord."""
-        self._disconnect()
-        if not self._open_pipe():
-            return False
+        with self._lock:
+            self._disconnect()
+            if not self._open_pipe():
+                return False
 
-        # Send Opcode 0: Handshake
-        handshake_data = {"v": 1, "client_id": self.client_id}
-        if not self._send(OP_HANDSHAKE, handshake_data):
+            # Send Opcode 0: Handshake
+            handshake_data = {"v": 1, "client_id": self.client_id}
+            if not self._send(OP_HANDSHAKE, handshake_data):
+                self._disconnect()
+                return False
+
+            # Wait for READY evt
+            resp = self._receive()
+            if resp and resp[0] == OP_FRAME:
+                body = resp[1]
+                if body.get("evt") == "READY":
+                    self.is_connected = True
+                    logger.info("Connected to Discord Rich Presence via IPC.")
+                    return True
+                elif body.get("evt") == "ERROR":
+                    logger.warning(f"Discord IPC Error: {body.get('data')}")
+                    self._disconnect()
+                    return False
+
             self._disconnect()
             return False
 
-        # Wait for READY evt
-        resp = self._receive()
-        if resp and resp[0] == OP_FRAME:
-            body = resp[1]
-            if body.get("evt") == "READY":
-                self.is_connected = True
-                logger.info("Connected to Discord Rich Presence via IPC.")
-                return True
-            elif body.get("evt") == "ERROR":
-                logger.warning(f"Discord IPC Error: {body.get('data')}")
-
-        self.is_connected = True
-        return True
-
     def _disconnect(self):
         """Safely disconnects from IPC."""
-        self.is_connected = False
-        if self.pipe:
-            try:
-                if hasattr(self.pipe, "close"):
-                    self.pipe.close()
-            except Exception:
-                pass
-            self.pipe = None
+        with self._lock:
+            self.is_connected = False
+            if self.pipe:
+                try:
+                    if hasattr(self.pipe, "close"):
+                        self.pipe.close()
+                except Exception:
+                    pass
+                self.pipe = None
 
     def ensure_connected(self) -> bool:
         """Immediately checks if connected, or attempts connection once if enabled."""
         if not self.is_enabled:
             return False
-        if self.is_connected and self.pipe:
-            return True
-        try:
-            return self._connect()
-        except Exception:
-            self.is_connected = False
-            return False
+        with self._lock:
+            if self.is_connected and self.pipe:
+                return True
+            try:
+                return self._connect()
+            except Exception:
+                self.is_connected = False
+                return False
 
     def update_activity(
         self,

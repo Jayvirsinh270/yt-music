@@ -108,7 +108,7 @@ class LocalAudioService {
       for (final dirPath in commonDirs) {
         final dir = Directory(dirPath);
         if (await dir.exists()) {
-          final entities = dir.listSync(recursive: true, followLinks: false);
+          final entities = await dir.list(recursive: true, followLinks: false).toList();
           for (final entity in entities) {
             if (entity is File) {
               final lowerPath = entity.path.toLowerCase();
@@ -131,6 +131,11 @@ class LocalAudioService {
                   }
                 }
 
+                int modifiedSec = 0;
+                try {
+                  modifiedSec = (await entity.lastModified()).millisecondsSinceEpoch ~/ 1000;
+                } catch (_) {}
+
                 tracksMap[lowerPath] = Track(
                   id: entity.path,
                   title: title.isEmpty ? fileName : title,
@@ -138,7 +143,7 @@ class LocalAudioService {
                   album: 'Device Files',
                   duration: const Duration(minutes: 3), // Default placeholder if duration unavailable
                   filePath: entity.path,
-                  dateAdded: entity.lastModifiedSync().millisecondsSinceEpoch ~/ 1000,
+                  dateAdded: modifiedSec,
                 );
               }
             }

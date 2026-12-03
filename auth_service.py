@@ -1,25 +1,72 @@
 """
-auth_service.py — Lightweight PIN & Passcode Protection for Linus LAN Deployments
+auth_service.py — PIN & Passcode Protection for Linus LAN Deployments
 
 Allows securing the Linus instance when exposed on LAN or public networks.
 Can be configured via:
   1. Environment variable LINUS_PASSCODE in .env
-  2. Stored passcode in db_store app_state
+  2. PBKDF2-hashed passcode in db_store app_state
 """
 
 import hashlib
 import hmac
 import os
+import secrets
+import threading
 import time
-from typing import Optional
 import db_store as db
 
-# Secret key for signing session tokens
-_SECRET_KEY = os.environ.get("LINUS_SECRET_KEY", "linus-default-secret-salt-2026")
+_SECRET_LOCK = threading.Lock()
+_RUNTIME_SECRET_KEY: str | None = None
+_PBKDF2_PREFIX = "pbkdf2_sha256$"
+_PBKDF2_ITERATIONS = 200_000
+
+
+def _get_secret_key() -> str:
+    """Returns the HMAC signing secret from env, SQLite app_state, or a generated runtime secret."""
+    global _RUNTIME_SECRET_KEY
+    env_key = os.environ.get("LINUS_SECRET_KEY", "").strip()
+    if env_key:
+        return env_key
+
+    with _SECRET_LOCK:
+        if _RUNTIME_SECRET_KEY:
+            return _RUNTIME_SECRET_KEY
+        try:
+            stored = db.get_app_state("linus_secret_key", "").strip()
+            if stored:
+                _RUNTIME_SECRET_KEY = stored
+                return stored
+        except Exception:
+            pass
+
+        generated = secrets.token_hex(32)
+        try:
+            db.set_app_state("linus_secret_key", generated)
+        except Exception:
+            pass
+        _RUNTIME_SECRET_KEY = generated
+        return generated
+
+
+def _hash_passcode(passcode: str) -> str:
+    """Hashes a plaintext passcode using PBKDF2-HMAC-SHA256 with a random 16-byte salt."""
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac(
+        "sha256",
+        passcode.encode("utf-8"),
+        salt.encode("utf-8"),
+        _PBKDF2_ITERATIONS,
+    ).hex()
+    return f"{_PBKDF2_PREFIX}{salt}${dk}"
+
+
+def _passcode_fingerprint(stored_passcode: str) -> str:
+    """Derives a non-reversible fingerprint so changing the PIN invalidates prior tokens."""
+    return hashlib.sha256(stored_passcode.encode("utf-8")).hexdigest()[:24]
 
 
 def _get_configured_passcode() -> str:
-    """Returns the active passcode from environment or db store."""
+    """Returns the active passcode (or PBKDF2 hash) from environment or db store."""
     env_pin = os.environ.get("LINUS_PASSCODE", "").strip()
     if env_pin:
         return env_pin
@@ -35,20 +82,36 @@ def is_auth_required() -> bool:
 
 
 def verify_passcode(passcode: str) -> bool:
-    """Checks if the entered passcode matches the configured one."""
+    """Checks if the entered passcode matches the configured one (PBKDF2 or legacy plaintext)."""
     expected = _get_configured_passcode()
     if not expected:
         return True
-    return hmac.compare_digest(str(passcode).strip(), expected)
+    candidate = str(passcode).strip()
+    if expected.startswith(_PBKDF2_PREFIX):
+        try:
+            rest = expected[len(_PBKDF2_PREFIX):]
+            salt, expected_dk = rest.split("$", 1)
+            candidate_dk = hashlib.pbkdf2_hmac(
+                "sha256",
+                candidate.encode("utf-8"),
+                salt.encode("utf-8"),
+                _PBKDF2_ITERATIONS,
+            ).hex()
+            return hmac.compare_digest(candidate_dk, expected_dk)
+        except Exception:
+            return False
+    return hmac.compare_digest(candidate, expected)
 
 
 def generate_session_token() -> str:
     """Generates a signed session token valid for 30 days."""
     passcode = _get_configured_passcode()
+    fp = _passcode_fingerprint(passcode)
     ts = str(int(time.time()))
+    secret_key = _get_secret_key()
     signature = hmac.new(
-        _SECRET_KEY.encode("utf-8"),
-        f"{passcode}:{ts}".encode("utf-8"),
+        secret_key.encode("utf-8"),
+        f"{fp}:{ts}".encode("utf-8"),
         hashlib.sha256
     ).hexdigest()
     return f"{ts}:{signature}"
@@ -63,13 +126,16 @@ def validate_session_token(token: str) -> bool:
     try:
         ts_str, signature = token.split(":", 1)
         ts = int(ts_str)
-        # Expire after 30 days
-        if time.time() - ts > 30 * 86400:
+        now = time.time()
+        # Reject future-dated tokens (>60s clock skew) and tokens older than 30 days
+        if ts > now + 60 or now - ts > 30 * 86400:
             return False
         passcode = _get_configured_passcode()
+        fp = _passcode_fingerprint(passcode)
+        secret_key = _get_secret_key()
         expected = hmac.new(
-            _SECRET_KEY.encode("utf-8"),
-            f"{passcode}:{ts_str}".encode("utf-8"),
+            secret_key.encode("utf-8"),
+            f"{fp}:{ts_str}".encode("utf-8"),
             hashlib.sha256
         ).hexdigest()
         return hmac.compare_digest(signature, expected)
@@ -78,14 +144,15 @@ def validate_session_token(token: str) -> bool:
 
 
 def set_passcode(new_passcode: str, old_passcode: str = "") -> tuple[bool, str]:
-    """Sets or updates the passcode stored in the database."""
+    """Sets or updates the passcode stored in the database (stored as PBKDF2-SHA256)."""
     current = _get_configured_passcode()
     if current and not verify_passcode(old_passcode):
         return False, "Incorrect current passcode."
-    
+
     cleaned = new_passcode.strip()
+    stored_value = _hash_passcode(cleaned) if cleaned else ""
     try:
-        db.set_app_state("linus_passcode", cleaned)
+        db.set_app_state("linus_passcode", stored_value)
         return True, "Passcode updated successfully."
     except Exception as e:
         return False, str(e)

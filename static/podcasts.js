@@ -145,41 +145,57 @@ window.LinusPodcasts = (() => {
     }
   }
 
+  let _escapePodHtml = (s) => String(s || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
   function playEpisode(episode, podcast) {
     _activeEpisode = episode;
     const audioEl = window.audio || document.querySelector('#audio');
     if (!audioEl) return;
 
-    // Load stream into main audio player
+    // Load stream into main audio player and seek once metadata is ready
+    const resumeAt = (episode.playback_position > 30) ? Number(episode.playback_position) : 0;
+    const onMetadataReady = () => {
+      audioEl.removeEventListener('loadedmetadata', onMetadataReady);
+      if (resumeAt > 0 && Number.isFinite(audioEl.duration) && resumeAt < audioEl.duration) {
+        audioEl.currentTime = resumeAt;
+      }
+    };
+    audioEl.addEventListener('loadedmetadata', onMetadataReady);
     audioEl.src = episode.audio_url;
-
-    // Resume position if available
-    if (episode.playback_position > 30) {
-      audioEl.currentTime = episode.playback_position;
-    } else {
-      audioEl.currentTime = 0;
-    }
-
     audioEl.play().catch(() => {});
 
-    // Update player UI elements
+    // Update player UI elements (#now-art is a <div> container, render <img> inside it)
     const nowTitle = document.querySelector('#now-title');
     const nowArtist = document.querySelector('#now-artist');
     const nowArt = document.querySelector('#now-art');
 
     if (nowTitle) nowTitle.textContent = episode.title;
     if (nowArtist) nowArtist.textContent = podcast.title || podcast.author;
-    if (nowArt && (episode.artwork_url || podcast.artwork_url)) {
-      nowArt.src = episode.artwork_url || podcast.artwork_url;
+    const artSrc = episode.artwork_url || podcast.artwork_url;
+    if (nowArt && artSrc) {
+      nowArt.innerHTML = `<img src="${_escapePodHtml(artSrc)}" alt="Artwork" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
       nowArt.classList.remove('hidden');
     }
 
     window.showToast?.(`🎙️ Playing: ${episode.title}`);
 
-    // Auto-save playback position every 15 seconds
+    // Auto-save playback position every 15 seconds while still playing this episode
     if (_saveInterval) clearInterval(_saveInterval);
     _saveInterval = setInterval(() => {
-      if (_activeEpisode && audioEl && !audioEl.paused) {
+      if (!_activeEpisode || !audioEl) {
+        clearInterval(_saveInterval);
+        _saveInterval = null;
+        return;
+      }
+      if (audioEl.src !== _activeEpisode.audio_url && audioEl.currentSrc !== _activeEpisode.audio_url) {
+        clearInterval(_saveInterval);
+        _saveInterval = null;
+        _activeEpisode = null;
+        return;
+      }
+      if (!audioEl.paused) {
         savePosition(_activeEpisode.id, audioEl.currentTime);
       }
     }, 15000);

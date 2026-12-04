@@ -55,17 +55,14 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 
 ## 📸 Screenshots & Demo
 
-> Capture screenshots using the guide in [docs/screenshots/README.md](docs/screenshots/README.md) and uncomment the showcase block below once the image files are in place.
-
-<!--
 <p align="center">
   <img src="docs/screenshots/hero-player.png" alt="Linus Music Player Desktop Interface" width="100%" />
 </p>
 
-| Cinema Mode & Karaoke Lyrics | Vibe Compass & Sound Rewind | Flutter Android Companion |
-|:---:|:---:|:---:|
-| ![Cinema Mode](docs/screenshots/cinema-lyrics.png) | ![Vibe Compass](docs/screenshots/vibe-compass.png) | ![Android App](docs/screenshots/mobile-app.png) |
--->
+| Cinema Mode & Visualizer Showcase | Cinema Stage — Synchronized Lyrics |
+|:---:|:---:|
+| ![Cinema Mode Showcase](docs/screenshots/cinema-lyrics.png) | ![Cinema Stage Lyrics](docs/screenshots/Screenshot%202026-12-02%20104721.png) |
+| ![Cinema Stage Anime Backdrop](docs/screenshots/Screenshot%202026-12-02%20105140.png) | ![Cinema Stage Fullscreen View](docs/screenshots/Screenshot%202026-12-02%20105215.png) |
 
 ---
 

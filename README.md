@@ -88,6 +88,9 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 * **Built-in LRC Aligner & Editor:** Create, edit, and export custom time-synced `.lrc` lyric files directly in the browser.
 
 ### 🧠 Intelligent Recommendation & Taste Engine
+* **Spotify-Style Singer Onboarding (`Tune Taste`):** Pick your favorite singers on first launch (with live global artist search) to immediately populate your dashboard with **`In Your Frequency`** and **`Discover New Artists`** shelves.
+* **Universal Artist Profiling & Vibe Clustering:** Profiles any artist worldwide (`artist_profiler.py`) with language/cultural scene detection and pure-Python K-Means vibe clustering (`vibe_clusterer.py`) so diverse tastes never get averaged into one muddled mix.
+* **Zero-Dependency ML Ranker (`vibe_ranker.py`):** Pure-Python logistic ranker pre-trained on 113,841 Spotify tracks (`models/vibe_ranker_weights.json`, <1 KB) that adapts live to each listener's completions, early skips, and dislikes.
 * **Context-Aware Recommendations:** Self-learning recommendation model tracks play count, completions, and skips.
 * **Circadian Mood Filter Chips:** Instantly filter your catalog into *Chill & Lo-Fi*, *High Energy*, *Focus & Flow*, *Late Night*, or *Discovery*.
 * **2D Vibe Compass:** Interactive mood dial navigating Calming, Energetic, Melancholic, and Uplifting emotional spectrums.
@@ -123,7 +126,7 @@ flowchart TD
     subgraph Server["Linus Backend (Python / Flask)"]
         ROUTER["Flask Routing & Proxy Engine<br/>(web_app.py)"]
         DOWNLOADER["yt-dlp Downloader & Streamer<br/>(downloader.py)"]
-        REC_ENG["Recommendation & Taste Model<br/>(recommendation_engine.py)"]
+        REC_ENG["Recommendation & Frequency Engine<br/>(recommendation_engine.py, frequency_matcher.py,<br/>artist_profiler.py, vibe_clusterer.py, vibe_ranker.py)"]
         LYRICS["LRCLIB & NetEase Provider<br/>(lyrics_provider.py)"]
         DB["SQLite Embedded Store<br/>(db_store.py)"]
         METADATA["ID3 & Mutagen Scanner<br/>(metadata_enricher.py)"]
@@ -332,6 +335,10 @@ Linus provides an extensive REST API that can be consumed by custom clients, scr
 ### Lyrics & Intelligence
 - `GET /api/lyrics?title=<title>&artist=<artist>` — Fetch synchronized lyrics (`.lrc`).
 - `POST /api/lyrics/save` — Save custom user-authored lyrics to a track.
+- `GET /api/onboarding/status` — Check first-launch onboarding status and saved seed singers.
+- `GET /api/onboarding/artists` & `GET /api/onboarding/artist-search?q=<query>` — Curated and live artist search for taste onboarding.
+- `POST /api/onboarding/seeds` — Save seed singers and warm frequency-matched dashboard shelves.
+- `GET /api/recommend/dashboard` — Fetch personalized local, frequency-matched, and discovery shelves.
 - `GET /api/recommendations` — Fetch personalized mood, streak, and taste profiles.
 - `GET /api/rewind` — Compute annual/weekly listening rewind metrics.
 

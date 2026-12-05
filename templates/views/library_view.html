@@ -20,6 +20,10 @@
               <i class="ph-bold ph-calendar-star"></i>
               <span>Weekly Rewind</span>
             </button>
+            <button class="rec-refresh-btn" id="tune-taste-btn" title="Pick your favorite singers to tune recommendations" onclick="if(window.LinusOnboarding){window.LinusOnboarding.open();}">
+              <i class="ph-bold ph-sliders-horizontal"></i>
+              <span>Tune Taste</span>
+            </button>
             <button class="rec-refresh-btn" id="rec-refresh-btn" title="Refresh recommendations">
               <i class="ph ph-arrows-clockwise"></i>
               <span>Refresh</span>
@@ -343,6 +347,48 @@
             <div class="rec-shelf-scroll" id="cards-for_you"></div>
           </div>
 
+          <!-- Shelf: In Your Frequency (Seeded Vibe & Tempo Match) -->
+          <div class="rec-shelf" id="shelf-frequency_match" style="display:none" data-moods="all,discovery,chill,focus">
+            <div class="rec-shelf-header">
+              <div class="rec-shelf-title-group">
+                <i class="ph-fill ph-waveform rec-shelf-icon"></i>
+                <div>
+                  <h3 class="rec-shelf-title" id="shelf-frequency_match-title">In Your Frequency</h3>
+                  <p class="rec-shelf-sub" id="shelf-frequency_match-sub">Songs matching your picked singers' tempo &amp; vibe</p>
+                </div>
+              </div>
+              <div class="rec-shelf-actions">
+                <span class="rec-source-badge yt-badge"><i class="ph-fill ph-sparkle"></i> Frequency</span>
+                <div class="rec-shelf-nav-arrows">
+                  <button class="rec-shelf-arrow" data-target="cards-frequency_match" data-dir="-1" title="Scroll left"><i class="ph ph-caret-left"></i></button>
+                  <button class="rec-shelf-arrow" data-target="cards-frequency_match" data-dir="1" title="Scroll right"><i class="ph ph-caret-right"></i></button>
+                </div>
+              </div>
+            </div>
+            <div class="rec-shelf-scroll" id="cards-frequency_match"></div>
+          </div>
+
+          <!-- Shelf: Discover New Artists (Pure Discovery) -->
+          <div class="rec-shelf" id="shelf-new_artists" style="display:none" data-moods="all,discovery,energy">
+            <div class="rec-shelf-header">
+              <div class="rec-shelf-title-group">
+                <i class="ph-fill ph-compass rec-shelf-icon"></i>
+                <div>
+                  <h3 class="rec-shelf-title" id="shelf-new_artists-title">Discover New Artists</h3>
+                  <p class="rec-shelf-sub" id="shelf-new_artists-sub">Fresh voices matching your frequency (excluding your picks)</p>
+                </div>
+              </div>
+              <div class="rec-shelf-actions">
+                <span class="rec-source-badge yt-badge"><i class="ph-fill ph-compass"></i> Discovery</span>
+                <div class="rec-shelf-nav-arrows">
+                  <button class="rec-shelf-arrow" data-target="cards-new_artists" data-dir="-1" title="Scroll left"><i class="ph ph-caret-left"></i></button>
+                  <button class="rec-shelf-arrow" data-target="cards-new_artists" data-dir="1" title="Scroll right"><i class="ph ph-caret-right"></i></button>
+                </div>
+              </div>
+            </div>
+            <div class="rec-shelf-scroll" id="cards-new_artists"></div>
+          </div>
+
           <!-- Shelf: Because You Listened (YouTube) -->
           <div class="rec-shelf" id="shelf-because" style="display:none" data-moods="all,discovery,chill">
             <div class="rec-shelf-header">
@@ -607,8 +653,11 @@
           <!-- Empty state (shown when no data and not loading) -->
           <div id="rec-empty" class="rec-empty-state" style="display:none">
             <i class="ph ph-music-notes rec-empty-icon"></i>
-            <p>Play some songs to get personalized recommendations!</p>
-            <p class="rec-empty-sub">Your taste profile builds as you listen.</p>
+            <p>Play some songs or pick your favorite singers to fill your dashboard!</p>
+            <p class="rec-empty-sub">We'll match songs to your vibe, tempo &amp; frequency.</p>
+            <button type="button" class="btn-primary" id="empty-pick-artists-btn" style="margin-top:12px;" onclick="if(window.LinusOnboarding){window.LinusOnboarding.open();}">
+              <i class="ph-fill ph-sparkle"></i> Pick Singers Now
+            </button>
           </div>
 
         </div>

@@ -611,6 +611,20 @@ def compute_user_taste_profile(days: int = 30, force_refresh: bool = False) -> d
             if g and g.lower() not in ("", "music", "youtube", "local files"):
                 genre_scores[g] = genre_scores.get(g, 0.0) + score
 
+    # Cold-Start Singer Seeds Enrichment (active when user has no play/favorite/playlist history yet)
+    if not artist_scores:
+        try:
+            import taste_seeds_service as taste_seeds
+            seed_weights = taste_seeds.get_active_seed_weights(base_weight=55.0)
+            for seed_art, s_weight in seed_weights.items():
+                artist_scores[seed_art] = artist_scores.get(seed_art, 0.0) + s_weight
+                curated_meta = taste_seeds.get_curated_artist_metadata(seed_art)
+                if curated_meta:
+                    for g in curated_meta.get("genres") or []:
+                        genre_scores[g] = genre_scores.get(g, 0.0) + (s_weight * 0.4)
+        except Exception:
+            pass
+
     sorted_artists = sorted(artist_scores.items(), key=lambda x: x[1], reverse=True)
     sorted_genres = sorted(genre_scores.items(), key=lambda x: x[1], reverse=True)
 
@@ -2774,9 +2788,27 @@ def _build_yt_track(vid: str, title: str, artist: str, duration: int, thumbnail:
     }
 
 
+_STUDIO_PREFER_KEYWORDS = ("- topic", "official audio", "official music video", "vevo")
+_VARIANT_PENALTY_KEYWORDS = (
+    "slowed", "reverb", "8d audio", "nightcore", "bass boosted",
+    "sped up", "chipmunk", "earrape", "mashup", "fan made"
+)
+
+
+def invalidate_taste_profile_cache():
+    """Clears the in-memory 60s taste profile cache (e.g. after onboarding seed updates)."""
+    with _taste_profile_lock:
+        _taste_profile_cache.clear()
+
+
 def _filter_yt_results(items: list, seen_vids: set, seen_fuzzy: set, seed_fuzzy: str = "") -> list:
-    """Filters YouTube results for audio quality, deduplication, and noise suppression."""
-    result = []
+    """
+    Filters YouTube results for studio audio quality, deduplication, and noise suppression.
+    Prefers `- Topic` / `Official Audio` tracks and drops slowed/reverb/nightcore fan edits
+    unless no clean studio tracks are present.
+    """
+    clean_result = []
+    fallback_variants = []
     disliked_ids = db.get_disliked_track_ids()
 
     for item in items:
@@ -2785,6 +2817,7 @@ def _filter_yt_results(items: list, seen_vids: set, seen_fuzzy: set, seed_fuzzy:
             continue
         t_title = item.get("title") or ""
         t_lower = t_title.lower()
+        uploader_lower = (item.get("uploader") or item.get("channel") or item.get("artist") or "").lower()
 
         if any(k in t_lower for k in NOISE_KEYWORDS):
             continue
@@ -2804,8 +2837,19 @@ def _filter_yt_results(items: list, seen_vids: set, seen_fuzzy: set, seed_fuzzy:
         seen_vids.add(f"yt:{vid}")
         if fuzzy_t:
             seen_fuzzy.add(fuzzy_t)
-        result.append(item)
-    return result
+
+        is_variant = any(vk in t_lower for vk in _VARIANT_PENALTY_KEYWORDS)
+        if is_variant:
+            fallback_variants.append(item)
+        else:
+            is_studio = any(sk in t_lower or sk in uploader_lower for sk in _STUDIO_PREFER_KEYWORDS)
+            clean_result.append((0 if is_studio else 1, item))
+
+    clean_result.sort(key=lambda pair: pair[0])
+    ordered = [item for _, item in clean_result]
+    if not ordered and fallback_variants:
+        return fallback_variants
+    return ordered
 
 
 def get_because_you_listened_youtube(
@@ -2904,13 +2948,37 @@ def get_because_you_listened_youtube(
     return result
 
 
+def _language_query_prefix(language_scene: str) -> str:
+    """Maps detected language_scene to a clean YouTube search hint."""
+    mapping = {
+        "Hindi / Bollywood": "Hindi Bollywood",
+        "Punjabi": "Punjabi",
+        "South Indian": "Tamil Telugu",
+        "Tamil": "Tamil",
+        "Telugu": "Telugu",
+        "Japanese / J-Pop": "Japanese J-Pop Anime",
+        "Korean / K-Pop": "Korean K-Pop",
+        "Latin / Spanish": "Latin Spanish",
+        "Arabic / Sufi": "Arabic Sufi",
+        "Instrumental / Chill": "Instrumental Chill Lo-Fi",
+    }
+    return mapping.get(language_scene or "", "")
+
+
 def get_mood_radio_youtube(count: int = 10, recent_history: list = None) -> dict:
-    """'Mood Radio' shelf: time-of-day adaptive queries personalized with user profile."""
+    """'Mood Radio' shelf: time-of-day adaptive queries personalized with user profile & scene."""
     # Check persistent cache
     hour = time.localtime().tm_hour
     profile = compute_user_taste_profile(days=14)
     top_artist = profile.get("contextual_top_artist") or profile.get("top_artist_name") or ""
     genre = profile.get("top_genre_name") or ""
+    lang_scene = ""
+    try:
+        import artist_profiler as ap
+        lang_scene = ap.detect_language_scene([top_artist, genre])
+    except Exception:
+        pass
+    lang_hint = _language_query_prefix(lang_scene)
 
     if 5 <= hour < 12:
         mood_label = "Morning Calm"
@@ -2925,7 +2993,7 @@ def get_mood_radio_youtube(count: int = 10, recent_history: list = None) -> dict
         mood_label = "Late Night Deep"
         query_suffix = "late night chillout audio"
 
-    cache_key = f"mood_{mood_label}_{top_artist[:10]}"
+    cache_key = f"mood_{mood_label}_{top_artist[:10]}_{lang_hint[:8]}"
     cached_shelf = db.get_dashboard_shelf_cache(cache_key, max_age_seconds=3600.0)
     if cached_shelf and isinstance(cached_shelf, dict) and cached_shelf.get("tracks"):
         return cached_shelf
@@ -2935,17 +3003,16 @@ def get_mood_radio_youtube(count: int = 10, recent_history: list = None) -> dict
     seen_fuzzy: set[str] = set()
     candidates = []
 
-    # Dynamic queries blending mood + user taste targeting single tracks (no playlists)
+    # Dynamic queries blending mood + user taste + cultural scene
     queries = []
     if top_artist:
         queries.append(f"{top_artist} {query_suffix} official audio")
-        queries.append(f"{top_artist} acoustic audio")
         queries.append(f"{top_artist} chill songs official audio")
+    if lang_hint:
+        queries.append(f"{lang_hint} {query_suffix} official audio")
     if genre:
         queries.append(f"{genre} {query_suffix} official audio")
-        queries.append(f"{genre} chill songs official audio")
     queries.append("chill evening acoustic songs official audio")
-    queries.append("relaxing acoustic guitar songs official audio")
 
     for query in queries:
         if len(candidates) >= count:
@@ -3037,8 +3104,18 @@ def get_rediscover_youtube(count: int = 10, recent_history: list = None) -> list
 
 
 def get_trending_youtube(genre_hint: str = "", count: int = 10, recent_history: list = None) -> list:
-    """'Trending Now' shelf: popular/trending music biased towards user's genre affinity."""
-    cache_key = f"trending_{genre_hint or 'global'}"
+    """'Trending Now' shelf: popular/trending music biased towards user's genre & language scene."""
+    lang_hint = ""
+    try:
+        profile = compute_user_taste_profile(days=14)
+        top_art = profile.get("top_artist_name", "")
+        if top_art:
+            import artist_profiler as ap
+            lang_hint = _language_query_prefix(ap.detect_language_scene([top_art, genre_hint]))
+    except Exception:
+        lang_hint = ""
+
+    cache_key = f"trending_{genre_hint or 'global'}_{lang_hint[:8]}"
     cached_shelf = db.get_dashboard_shelf_cache(cache_key, max_age_seconds=3600.0)
     if cached_shelf and isinstance(cached_shelf, list) and cached_shelf:
         return cached_shelf
@@ -3049,12 +3126,14 @@ def get_trending_youtube(genre_hint: str = "", count: int = 10, recent_history: 
     candidates = []
 
     queries = []
+    if lang_hint:
+        queries.append(f"trending {lang_hint} songs official audio")
+        queries.append(f"top {lang_hint} hits official audio")
     if genre_hint and genre_hint.lower() not in ("music", "pop", ""):
-        queries.append(f"trending {genre_hint} songs 2024")
+        queries.append(f"trending {genre_hint} songs official audio")
     queries.extend([
-        "trending music worldwide 2024",
-        "top hits songs 2024",
-        "viral music hits 2024"
+        "trending music hits official audio",
+        "top viral songs official audio"
     ])
 
     for query in queries:
@@ -3464,18 +3543,52 @@ def get_dashboard_recommendations(
     if force_refresh:
         db.invalidate_dashboard_cache()
 
+    lang_hint = ""
+    try:
+        import artist_profiler as ap
+        lang_hint = _language_query_prefix(ap.detect_language_scene([top_artist, top_genre]))
+    except Exception:
+        lang_hint = ""
+
     cached_because = db.get_dashboard_shelf_cache(f"because_{top_artist}", max_age_seconds=1800.0) if top_artist else None
-    cached_mood = db.get_dashboard_shelf_cache(f"mood_{mood_label}_{top_artist[:10]}", max_age_seconds=1800.0)
-    cached_trending = db.get_dashboard_shelf_cache(f"trending_{top_genre or 'global'}", max_age_seconds=1800.0)
+    cached_mood = db.get_dashboard_shelf_cache(f"mood_{mood_label}_{top_artist[:10]}_{lang_hint[:8]}", max_age_seconds=1800.0)
+    cached_trending = db.get_dashboard_shelf_cache(f"trending_{top_genre or 'global'}_{lang_hint[:8]}", max_age_seconds=1800.0)
     cached_rediscover = db.get_dashboard_shelf_cache(f"rediscover_{top_artist[:10]}_{top_genre[:10]}", max_age_seconds=1800.0)
 
-    needs_fetch = force_refresh or not (cached_because and cached_mood and cached_trending and cached_rediscover)
+    # Seeded Frequency-Match & Pure Discovery Shelves (from user's onboarding singer picks)
+    seed_artists = []
+    cached_freq = None
+    cached_new_artists = None
+    try:
+        import taste_seeds_service as taste_seeds
+        import frequency_matcher as fm
+        seed_artists = taste_seeds.get_taste_seeds().get("seed_artists") or []
+        if seed_artists:
+            cached_freq = db.get_dashboard_shelf_cache(
+                fm._cache_key_for_seeds(seed_artists, prefix="freq_match"),
+                max_age_seconds=3600.0
+            )
+            cached_new_artists = db.get_dashboard_shelf_cache(
+                fm._cache_key_for_seeds(seed_artists, prefix="new_artists"),
+                max_age_seconds=3600.0
+            )
+    except Exception:
+        seed_artists = []
+        cached_freq = None
+        cached_new_artists = None
+
+    needs_fetch = force_refresh or not (
+        cached_because and cached_mood and cached_trending and cached_rediscover
+        and (not seed_artists or (cached_freq and cached_new_artists))
+    )
 
     yt_results = {
         "because": cached_because or {"artist": top_artist, "tracks": []},
         "mood": cached_mood or {"mood": mood_label, "tracks": []},
         "trending": cached_trending or [],
         "rediscover": cached_rediscover or [],
+        "frequency_match": cached_freq or [],
+        "new_artists": cached_new_artists or [],
     }
 
     global _bg_fetch_running
@@ -3489,6 +3602,27 @@ def get_dashboard_recommendations(
         def _async_bg_fetch():
             global _bg_fetch_running
             try:
+                if seed_artists and (not cached_freq or not cached_new_artists or force_refresh):
+                    try:
+                        import frequency_matcher as fm
+                        if not cached_freq or force_refresh:
+                            fm.discover_frequency_matched_tracks(
+                                seed_artists=seed_artists,
+                                count=15,
+                                exclude_ids=exclude_ids,
+                                local_tracks=library_tracks,
+                                force_refresh=force_refresh,
+                            )
+                        if not cached_new_artists or force_refresh:
+                            fm.discover_new_artists_tracks(
+                                seed_artists=seed_artists,
+                                count=12,
+                                exclude_ids=exclude_ids,
+                                local_tracks=library_tracks,
+                                force_refresh=force_refresh,
+                            )
+                    except Exception as fe:
+                        print(f"[Dashboard Async Frequency Match] Error: {fe}")
                 if top_artist and (not cached_because or force_refresh):
                     get_because_you_listened_youtube(
                         top_artist=top_artist,
@@ -3511,10 +3645,51 @@ def get_dashboard_recommendations(
         threading.Thread(target=_async_bg_fetch, daemon=True).start()
 
     # 4. Assemble Sections with Mood Tags for Interactive Filtering
-    quick_grid = get_quick_launch_grid(catalog, recent_history)
-    daily_capsules = get_daily_mix_capsules(catalog, count=3)
+    # On day-1 cold start (empty local catalog), fall back to discovered frequency/YT tracks
+    # so Quick Launch Grid, Daily Capsules, and Circadian Capsule are immediately populated.
+    effective_catalog = catalog
+    if not effective_catalog:
+        seed_pool = (
+            list(yt_results["frequency_match"])
+            + list(yt_results["because"].get("tracks") or [])
+            + list(yt_results["mood"].get("tracks") or [])
+            + list(yt_results["trending"] or [])
+        )
+        seen_pool = set()
+        effective_catalog = []
+        for tr in seed_pool:
+            tid = tr.get("id")
+            if tid and tid not in seen_pool:
+                seen_pool.add(tid)
+                effective_catalog.append(tr)
+
+    quick_grid = get_quick_launch_grid(effective_catalog, recent_history)
+    daily_capsules = get_daily_mix_capsules(effective_catalog, count=3)
 
     sections = []
+
+    if yt_results["frequency_match"]:
+        seed_label = ", ".join(seed_artists[:2]) + (" & more" if len(seed_artists) > 2 else "")
+        sections.append({
+            "id": "frequency_match",
+            "title": "In Your Frequency",
+            "subtitle": f"Songs matching the vibe & tempo of {seed_label}" if seed_label else "Curated to match your sonic frequency",
+            "icon": "ph-waveform",
+            "source": "youtube",
+            "mood_tags": ["all", "discovery", "chill", "focus"],
+            "tracks": yt_results["frequency_match"],
+        })
+
+    if yt_results["new_artists"]:
+        sections.append({
+            "id": "new_artists",
+            "title": "Discover New Artists",
+            "subtitle": "Fresh voices matching your frequency (excluding your picks)",
+            "icon": "ph-compass",
+            "source": "youtube",
+            "mood_tags": ["all", "discovery", "energy"],
+            "tracks": yt_results["new_artists"],
+        })
 
     if continue_tracks:
         sections.append({
@@ -3682,7 +3857,7 @@ def get_dashboard_recommendations(
         "sections": sections,
         "quick_grid": quick_grid,
         "daily_capsules": daily_capsules,
-        "circadian_capsule": get_circadian_time_capsule(catalog, count=15),
+        "circadian_capsule": get_circadian_time_capsule(effective_catalog, count=15),
         "generated_at": now,
         "top_artist": top_artist,
         "top_genre": top_genre,

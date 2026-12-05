@@ -396,6 +396,13 @@
       // Delay slightly for smooth app boot and sidebar intro animation
       setTimeout(() => {
         if (!isDone()) {
+          const onboardingDialog = document.getElementById('taste-onboarding-modal');
+          if (window._linusOnboardingActive || (onboardingDialog && onboardingDialog.open)) {
+            window._linusDeferredTour = () => {
+              if (!isDone()) this.showWelcome();
+            };
+            return;
+          }
           this.showWelcome();
         }
       }, 1200);

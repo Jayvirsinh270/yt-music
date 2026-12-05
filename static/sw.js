@@ -7,7 +7,7 @@
  *  - Audio/media/video: Network-only (streaming)
  */
 
-const CACHE_NAME = 'linus-shell-v3';
+const CACHE_NAME = 'linus-shell-v4';
 
 const SHELL_URLS = [
   '/',

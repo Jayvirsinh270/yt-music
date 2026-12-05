@@ -1,0 +1,27 @@
+{
+  "version": "2.0-spotify-114k",
+  "dataset_tracks": 113841,
+  "feature_names": [
+    "vibe_similarity",
+    "bpm_proximity",
+    "genre_match",
+    "language_match",
+    "is_new_artist",
+    "studio_quality"
+  ],
+  "weights": {
+    "vibe_similarity": 4.3055,
+    "bpm_proximity": 3.3234,
+    "genre_match": 2.796,
+    "language_match": 2.3597,
+    "is_new_artist": -0.1042,
+    "studio_quality": 1.0467
+  },
+  "bias": -6.0167,
+  "metrics": {
+    "train_samples": 19200,
+    "val_samples": 4800,
+    "val_accuracy": 0.9348,
+    "val_logloss": 0.1704
+  }
+}

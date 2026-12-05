@@ -3198,6 +3198,7 @@ let radioMode = localStorage.getItem('linus_radio_mode') || 'online'; // 'online
 let previousTrackId = null;
 let consecutiveSkipCount = 0;
 let isFetchingRadioBatch = false;
+let _radioBatchSeq = 0;
 let _lastPrewarmedTrackId = null;
 
 let _telemetryCurrentTrack = null;
@@ -3377,7 +3378,7 @@ async function startTrackRadio(seedTrackOrId = null) {
 
 // Populates a 25-song cohesive precomputed queue in the background
 async function populate25SongQueue(forceReset = false) {
-  if (isFetchingRadioBatch) return;
+  if (isFetchingRadioBatch && !forceReset) return;
   const currentTrack = queue[currentIndex] || {};
   const currentId = currentTrack.id || '';
   const title = currentTrack.title || '';
@@ -3387,13 +3388,20 @@ async function populate25SongQueue(forceReset = false) {
   const remaining = queue.length - (currentIndex + 1);
   if (!forceReset && remaining >= 6) return;
 
+  const reqId = ++_radioBatchSeq;
   isFetchingRadioBatch = true;
+  const isOnlineTrack = Boolean(
+    currentTrack.is_online ||
+    (currentId && currentId.startsWith('yt:')) ||
+    currentTrack.video_id
+  );
+  const effectiveMode = (radioMode === 'offline' && !isOnlineTrack) ? 'offline' : 'online';
   const discoveryMode = state.discovery_mode || (state.user_settings && state.user_settings.discovery_mode) || 'balanced';
   try {
     const res = await api('/api/recommend/batch', {
       method: 'POST',
       body: JSON.stringify({
-        mode: radioMode,
+        mode: effectiveMode,
         track_id: currentId,
         title: title,
         artist: artist,
@@ -3404,6 +3412,9 @@ async function populate25SongQueue(forceReset = false) {
         history: (state.history || []).slice(0, 15)
       })
     });
+
+    // Ignore stale responses if user already switched tracks
+    if (reqId !== _radioBatchSeq) return;
 
     if (res && res.status === 'success' && res.tracks && res.tracks.length > 0) {
       const newTracks = res.tracks.filter(t => t && t.id && t.id !== currentId).map(t => ({ ...t, isUserQueued: false }));
@@ -3430,7 +3441,9 @@ async function populate25SongQueue(forceReset = false) {
   } catch (err) {
     console.error('Queue batch error:', err);
   } finally {
-    isFetchingRadioBatch = false;
+    if (reqId === _radioBatchSeq) {
+      isFetchingRadioBatch = false;
+    }
   }
 }
 
@@ -3482,19 +3495,27 @@ async function playNextRecommendedSong() {
     return;
   }
 
+  const currentTrack = queue[currentIndex] || {};
+  const isOnlineTrack = Boolean(
+    currentTrack.is_online ||
+    (currentTrack.id && currentTrack.id.startsWith('yt:')) ||
+    currentTrack.video_id
+  );
+  const effectiveMode = (radioMode === 'offline' && !isOnlineTrack) ? 'offline' : 'online';
+
   // If queue is empty, fetch and play
-  notify(`📻 ${radioMode === 'online' ? 'Discovering next song from YouTube...' : 'Finding best matching local song...'}`);
+  notify(`📻 ${effectiveMode === 'online' ? 'Discovering next song from YouTube...' : 'Finding best matching local song...'}`);
 
   const discoveryMode = state.discovery_mode || (state.user_settings && state.user_settings.discovery_mode) || 'balanced';
   try {
     const res = await api('/api/recommend/next', {
       method: 'POST',
       body: JSON.stringify({
-        mode: radioMode,
-        track_id: queue[currentIndex]?.id || '',
-        title: queue[currentIndex]?.title || '',
-        artist: queue[currentIndex]?.artist || '',
-        category: queue[currentIndex]?.category || '',
+        mode: effectiveMode,
+        track_id: currentTrack.id || '',
+        title: currentTrack.title || '',
+        artist: currentTrack.artist || '',
+        category: currentTrack.category || '',
         consecutive_skips: consecutiveSkipCount,
         discovery_mode: discoveryMode,
         history: (state.history || []).slice(0, 15)
@@ -3503,6 +3524,15 @@ async function playNextRecommendedSong() {
 
     if (res && res.status === 'success' && res.track) {
       const nextTrack = res.track;
+      const existingIdx = queue.findIndex(t => t && t.id === nextTrack.id);
+      if (existingIdx >= 0) {
+        currentIndex = existingIdx;
+      } else {
+        queue.push(nextTrack);
+        currentIndex = queue.length - 1;
+      }
+      renderQueue();
+      debouncedSaveQueue();
       if (nextTrack.is_online && nextTrack.video_id) {
         streamYouTubeAudio(nextTrack.video_id, nextTrack.title, nextTrack.artist, nextTrack.artwork_url, nextTrack.duration);
       } else if (nextTrack.id) {
@@ -3515,7 +3545,7 @@ async function playNextRecommendedSong() {
     console.error('Recommendation autoplay error:', err);
   }
 
-  if (queue.length) {
+  if (queue.length > 1) {
     currentIndex = 0;
     const first = queue[0];
     if (first.is_online && first.video_id) {
@@ -3523,6 +3553,8 @@ async function playNextRecommendedSong() {
     } else {
       playById(first.id);
     }
+  } else {
+    notify('⚠️ Could not find a next track right now. Try another search or check your connection.');
   }
 }
 

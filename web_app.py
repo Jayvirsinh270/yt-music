@@ -48,6 +48,8 @@ import recommendation_engine as rec
 import quotes_store as quotes
 import discord_rpc
 import smart_playlists
+import taste_seeds_service as taste_seeds
+import frequency_matcher as freq_matcher
 
 # Start Discord Rich Presence background worker
 try:
@@ -1941,6 +1943,13 @@ def api_record_recommend_event():
             metadata=metadata,
             session_id=session_id
         )
+        try:
+            import vibe_ranker
+            comp = (duration_played / total_duration) if total_duration > 0 else (0.0 if skipped else 1.0)
+            ev = "skip" if skipped else ("play_complete" if comp >= 0.8 else "play_partial")
+            vibe_ranker.record_track_feedback(ev, completion_rate=comp, track_meta=metadata)
+        except Exception:
+            pass
 
     return jsonify({"status": "recorded"})
 
@@ -1960,6 +1969,11 @@ def api_recommend_dislike():
         context_source=body.get("context_source", "dashboard")
     )
     db.invalidate_dashboard_cache()
+    try:
+        import vibe_ranker
+        vibe_ranker.record_track_feedback("dislike", completion_rate=0.0, track_meta={"title": body.get("title", "")})
+    except Exception:
+        pass
     return jsonify({"status": "success", "track_id": track_id, "disliked": True})
 
 
@@ -2133,6 +2147,96 @@ def api_recommend_dashboard_refresh():
             "top_artist": result.get("top_artist", ""),
             "top_genre": result.get("top_genre", ""),
             "taste_summary": result.get("taste_summary", {}),
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@app.get("/api/onboarding/status")
+def api_onboarding_status():
+    """Returns whether first-launch artist onboarding is needed and current seed profile."""
+    try:
+        profile = taste_seeds.get_taste_seeds()
+        return jsonify({
+            "status": "success",
+            "needs_onboarding": taste_seeds.is_onboarding_needed(),
+            "onboarded": profile.get("onboarded", False),
+            "skipped": profile.get("skipped", False),
+            "seed_artists": profile.get("seed_artists", []),
+        })
+    except Exception as e:
+        return jsonify({
+            "status": "error",
+            "needs_onboarding": False,
+            "seed_artists": [],
+            "error": str(e),
+        }), 500
+
+
+@app.get("/api/onboarding/artists")
+def api_onboarding_artists():
+    """Returns curated starter singers for onboarding, filterable by query and category."""
+    query = request.args.get("q", "")
+    category = request.args.get("category", "")
+    try:
+        data = taste_seeds.list_onboarding_artists(query=query, category=category)
+        return jsonify({"status": "success", **data})
+    except Exception as e:
+        return jsonify({"status": "error", "categories": ["All"], "artists": [], "error": str(e)}), 500
+
+
+@app.get("/api/onboarding/artist-search")
+def api_onboarding_artist_search():
+    """Lightweight live artist search (returns compact name, image_url, genre)."""
+    query = request.args.get("q", "")
+    try:
+        import artist_profiler
+        results = artist_profiler.search_live_artists(query=query, limit=8)
+        return jsonify({"status": "success", "artists": results})
+    except Exception as e:
+        return jsonify({"status": "error", "artists": [], "error": str(e)}), 500
+
+
+@app.post("/api/onboarding/seeds")
+def api_onboarding_save_seeds():
+    """Saves selected seed singers (or skipped flag) and invalidates dashboard cache."""
+    body = request.get_json(silent=True) or {}
+    artists = body.get("artists")
+    skipped = bool(body.get("skipped", False))
+
+    if artists is not None and not isinstance(artists, list):
+        return jsonify({"status": "error", "error": "artists must be a list"}), 400
+
+    cleaned = taste_seeds.normalize_artist_list(artists)
+    if not skipped and len(cleaned) == 0:
+        return jsonify({"status": "error", "error": "Select at least 1 singer or pass skipped=true"}), 400
+
+    try:
+        profile = taste_seeds.save_taste_seeds(artists=cleaned, skipped=skipped)
+        warmed_count = 0
+        if cleaned:
+            try:
+                local_tracks = scan_library()
+                warmed = freq_matcher.discover_frequency_matched_tracks(
+                    seed_artists=cleaned,
+                    count=15,
+                    local_tracks=local_tracks,
+                    force_refresh=True,
+                )
+                warmed_count = len(warmed)
+                freq_matcher.discover_new_artists_tracks(
+                    seed_artists=cleaned,
+                    count=12,
+                    local_tracks=local_tracks,
+                    force_refresh=True,
+                )
+            except Exception as warm_err:
+                logger.warning(f"Frequency warm-up skipped/failed: {warm_err}")
+        return jsonify({
+            "status": "success",
+            "needs_onboarding": False,
+            "warmed_count": warmed_count,
+            "profile": profile,
         })
     except Exception as e:
         return jsonify({"status": "error", "error": str(e)}), 500

@@ -1,0 +1,52 @@
+  <dialog id="taste-onboarding-modal" class="modal-sheet taste-onboarding-modal" aria-labelledby="taste-onboarding-title">
+    <div class="dialog-header taste-onboarding-header">
+      <div>
+        <span class="eyebrow" style="color:var(--accent);display:flex;align-items:center;gap:6px;">
+          <i class="ph-fill ph-sparkle"></i> PERSONALIZE YOUR SANCTUARY
+        </span>
+        <h2 id="taste-onboarding-title">Pick 3 or more singers you love</h2>
+        <p class="taste-onboarding-sub">We'll fill your dashboard with their tracks and songs that match their tempo, mood &amp; frequency.</p>
+      </div>
+      <button type="button" class="icon-button" id="taste-onboarding-close" aria-label="Close singer picker">
+        <i class="ph ph-x"></i>
+      </button>
+    </div>
+
+    <div class="taste-onboarding-controls">
+      <div class="taste-search-wrap">
+        <i class="ph ph-magnifying-glass taste-search-icon"></i>
+        <input
+          type="text"
+          id="taste-artist-search"
+          placeholder="Search singers or type any artist name..."
+          autocomplete="off"
+        />
+        <button type="button" id="taste-add-custom-btn" class="taste-add-custom-btn hidden">
+          <i class="ph-bold ph-plus"></i> Add "<span id="taste-custom-name-preview"></span>"
+        </button>
+      </div>
+
+      <div class="taste-category-pills" id="taste-category-pills">
+        <!-- Populated by onboarding.js -->
+      </div>
+    </div>
+
+    <div class="taste-selected-bar" id="taste-selected-bar">
+      <span class="taste-selected-count" id="taste-selected-count">0 / 3+ selected</span>
+      <div class="taste-selected-pills" id="taste-selected-pills"></div>
+    </div>
+
+    <div class="taste-artist-grid" id="taste-artist-grid">
+      <!-- Populated by onboarding.js -->
+    </div>
+
+    <div class="taste-onboarding-footer">
+      <button type="button" class="btn-secondary" id="taste-skip-btn">
+        Skip for now
+      </button>
+      <button type="button" class="btn-primary taste-submit-btn" id="taste-submit-btn" disabled>
+        <i class="ph-fill ph-waveform"></i>
+        <span id="taste-submit-label">Pick at least 1 singer</span>
+      </button>
+    </div>
+  </dialog>

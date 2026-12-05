@@ -1383,8 +1383,8 @@ window.saveMixAsPlaylist = saveMixAsPlaylist;
  * Main dashboard loader. Fetches /api/recommend/dashboard and renders all shelves.
  * @param {boolean} forceRefresh — bypasses the 5-minute server-side cache
  */
-async function loadDashboardRecommendations(forceRefresh = false) {
-  if (_recDashboardLoading) return;
+async function loadDashboardRecommendations(forceRefresh = false, bypassLock = false) {
+  if (_recDashboardLoading && !bypassLock) return;
   _recDashboardLoading = true;
 
   // Update greeting
@@ -1459,6 +1459,12 @@ async function loadDashboardRecommendations(forceRefresh = false) {
         }
 
         // Update dynamic titles
+        if (section.id === 'frequency_match') {
+          const titleEl = document.getElementById('shelf-frequency_match-title');
+          const subEl = document.getElementById('shelf-frequency_match-sub');
+          if (titleEl && section.title) titleEl.textContent = section.title;
+          if (subEl && section.subtitle) subEl.textContent = section.subtitle;
+        }
         if (section.id === 'because' && section.title) {
           const titleEl = document.getElementById('shelf-because-title');
           if (titleEl) titleEl.textContent = section.title;
@@ -1494,7 +1500,7 @@ async function loadDashboardRecommendations(forceRefresh = false) {
     initMoodFilterChips();
 
     // Background enrichment: if any YouTube shelf is missing or empty, fetch full online tier
-    const onlineShelves = ['because', 'mood', 'trending', 'rediscover'];
+    const onlineShelves = ['frequency_match', 'new_artists', 'because', 'mood', 'trending', 'rediscover'];
     const presentOnline = (data.sections || [])
       .filter(s => s.source === 'youtube' && s.tracks && s.tracks.length > 0)
       .map(s => s.id);
@@ -1526,6 +1532,12 @@ async function loadDashboardRecommendations(forceRefresh = false) {
                 renderRecShelf(sec);
               } else if (typeof window.renderRecShelf === 'function') {
                 window.renderRecShelf(sec);
+              }
+              if (sec.id === 'frequency_match') {
+                const titleEl = document.getElementById('shelf-frequency_match-title');
+                const subEl = document.getElementById('shelf-frequency_match-sub');
+                if (titleEl && sec.title) titleEl.textContent = sec.title;
+                if (subEl && sec.subtitle) subEl.textContent = sec.subtitle;
               }
               if (sec.id === 'because' && sec.title) {
                 const titleEl = document.getElementById('shelf-because-title');

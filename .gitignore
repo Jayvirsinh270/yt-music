@@ -110,7 +110,9 @@ Thumbs.db
 desktop.ini
 .impeccable/
 
-# ─── Bundled FFmpeg Binaries ──────────────────────────────────────────────────
+# ─── Bundled FFmpeg Binaries & Large Training Datasets ─────────────────────────
 ffmpeg-9.0.2-full_build/
 ffmpeg*/
 bin/
+data/
+*.csv

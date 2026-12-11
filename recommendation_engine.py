@@ -3249,8 +3249,9 @@ def get_youtube_recommendation_batch(
             except Exception:
                 pass
 
-    # Strategy 1: Official Radio Mix (used in balanced mode, or comfort fallback)
-    if len(candidates) < count and clean_vid and consecutive_skips < 2 and discovery_mode != "discovery":
+    # Strategy 1: Official Radio Mix (used in balanced, discovery, or comfort fallback)
+    # In 'discovery' (Explore) mode, prioritize tracks from OTHER artists first so it stays fresh!
+    if len(candidates) < count and clean_vid and consecutive_skips < 2:
         rd_url = f"https://www.youtube.com/watch?v={clean_vid}&list=RD{clean_vid}"
         try:
             import yt_dlp
@@ -3266,30 +3267,53 @@ def get_youtube_recommendation_batch(
                 info = ydl.extract_info(rd_url, download=False)
                 entries = info.get("entries") or []
                 filtered = _filter_yt_results(entries, seen_vids, seen_fuzzy_titles, seed_fuzzy)
+                seed_art_low = (real_artist or "").strip().lower()
+                same_artist_rd = []
                 for item in filtered:
                     vid = item.get("id")
                     if not vid:
                         continue
+                    uploader = item.get("uploader") or item.get("channel") or real_artist or "YouTube"
                     t = _build_yt_track(
-                        vid, item.get("title", ""), item.get("uploader") or item.get("channel") or real_artist or "YouTube",
+                        vid, item.get("title", ""), uploader,
                         item.get("duration") or 0,
                         item.get("thumbnail") or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
                         genre or "Radio"
                     )
-                    t["rec_reason"] = "📻 Radio Mix"
-                    candidates.append(t)
+                    t["rec_reason"] = "🧭 Deep Discovery" if discovery_mode == "discovery" else "📻 Radio Mix"
+                    if discovery_mode == "discovery" and seed_art_low and seed_art_low in (t.get("artist") or "").lower():
+                        same_artist_rd.append(t)
+                    else:
+                        candidates.append(t)
                     if len(candidates) >= count:
                         break
+                # Top up with same-artist RD tracks only if needed
+                if discovery_mode == "discovery" and len(candidates) < count and same_artist_rd:
+                    for t in same_artist_rd[:max(1, count // 5)]:
+                        candidates.append(t)
+                        if len(candidates) >= count:
+                            break
         except Exception:
             pass
 
-    # Strategy 2: Multi-Vector Discovery (deep cuts if in discovery mode)
+    # Strategy 2: Multi-Vector Discovery (related artists + scene-matched queries in discovery mode)
     if len(candidates) < count:
         search_vectors = []
         if discovery_mode == "discovery":
-            search_vectors.append((f"underrated indie songs like {parsed_title}", 10))
-            search_vectors.append((f"songs similar to {parsed_title} by other artists", 10))
-            search_vectors.append((f"hidden gem {genre or 'music'} tracks official audio", 10))
+            try:
+                import artist_profiler as ap
+                if real_artist and real_artist.lower() not in ("various artists", "youtube", "unknown"):
+                    prof = ap.profile_artist(real_artist)
+                    for rel_art in (prof.get("related_artists") or [])[:3]:
+                        search_vectors.append((f"{rel_art} official audio", 6))
+                    lang_hint = _language_query_prefix(prof.get("language") or "")
+                    if lang_hint:
+                        search_vectors.append((f"{lang_hint} {genre or 'hits'} official audio", 8))
+            except Exception:
+                pass
+            if real_artist and real_artist.lower() not in ("various artists", "youtube", "unknown"):
+                search_vectors.append((f"{real_artist} similar songs official audio", 8))
+            search_vectors.append((f"{genre or 'trending'} songs official audio", 10))
         elif real_artist and real_artist.lower() not in ("various artists", "youtube", "unknown"):
             search_vectors.append((f"songs like {parsed_title} by {real_artist}", 10))
             search_vectors.append((f"{real_artist} songs official audio", 8))

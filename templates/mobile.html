@@ -7,7 +7,7 @@
 
   <!-- PWA & Mobile Meta -->
   <link rel="manifest" href="/static/manifest.json">
-  <meta name="theme-color" content="#0b0e14">
+  <meta name="theme-color" content="#0d0a08">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,8 +20,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
 
-  <!-- Mobile App Styles -->
-  <link rel="stylesheet" href="/static/mobile.css?v=2.0">
+  <!-- Shared Design Tokens & Mobile App Styles -->
+  <link rel="stylesheet" href="/static/tokens.css?v=1.0">
+  <link rel="stylesheet" href="/static/mobile.css?v=2.1">
   <link rel="stylesheet" href="/static/auth.css?v=1.0">
 </head>
 <body class="mobile-app">
@@ -43,7 +44,7 @@
   <header class="mobile-header">
     <div class="header-brand">
       <div class="brand-icon">
-        <i class="ph-fill ph-waveform"></i>
+        <i class="ph-fill ph-vinyl-record"></i>
       </div>
       <div class="brand-info">
         <h1 class="brand-title">Linus</h1>
@@ -251,7 +252,7 @@
       <!-- Quick Library Stats Grid -->
       <div class="stats-grid">
         <div class="stat-card" id="card-favorites-tab">
-          <i class="ph-fill ph-heart stat-icon text-red"></i>
+          <i class="ph-fill ph-star stat-icon"></i>
           <span class="stat-num" id="stat-favorites-count">0</span>
           <span class="stat-label">Favorites</span>
         </div>
@@ -269,9 +270,9 @@
 
       <!-- Sub tabs for Library -->
       <div class="segmented-control mt-4">
-        <button class="segment-btn active" id="lib-tab-favs">❤️ Favorites</button>
-        <button class="segment-btn" id="lib-tab-cached">📥 Downloads</button>
-        <button class="segment-btn" id="lib-tab-recents">🕒 History</button>
+        <button class="segment-btn active" id="lib-tab-favs"><i class="ph-fill ph-star"></i> Favorites</button>
+        <button class="segment-btn" id="lib-tab-cached"><i class="ph-bold ph-download-simple"></i> Downloads</button>
+        <button class="segment-btn" id="lib-tab-recents"><i class="ph-bold ph-clock-counter-clockwise"></i> History</button>
       </div>
 
       <!-- Library Tracks List -->
@@ -353,7 +354,7 @@
     </button>
     <button class="tab-item" data-tab="view-library">
       <div class="tab-icon-wrap">
-        <i class="ph-bold ph-heart"></i>
+        <i class="ph-bold ph-star"></i>
       </div>
       <span>Library</span>
     </button>
@@ -404,8 +405,8 @@
           <h2 id="full-track-title" class="full-track-title">Select a Song</h2>
           <p id="full-track-artist" class="full-track-artist">Linus Player</p>
         </div>
-        <button class="fav-heart-btn" id="full-btn-fav" title="Add to Favorites">
-          <i class="ph-bold ph-heart" id="full-fav-icon"></i>
+        <button class="fav-heart-btn" id="full-btn-fav" title="Add to Favorites" aria-label="Favorite current track">
+          <i class="ph-bold ph-star" id="full-fav-icon"></i>
         </button>
       </div>
 
@@ -536,6 +537,6 @@
 
   <!-- Mobile JavaScript Engine -->
   <script src="/static/auth.js?v=1.0"></script>
-  <script src="/static/mobile.js?v=2.0"></script>
+  <script src="/static/mobile.js?v=2.1"></script>
 </body>
 </html>

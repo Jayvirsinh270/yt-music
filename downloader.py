@@ -949,11 +949,76 @@ def prewarm_stream_url(video_id: str):
     cache_stream_audio(clean_vid, background=True)
 
 
+def _build_configured_cookie_strategy(fmt: str) -> dict | None:
+    """
+    Build a yt-dlp browser-cookie strategy ONLY when explicitly configured via
+    YOUTUBE_COOKIES_BROWSER or when Firefox's profile folder actually exists.
+    Prevents overwriting real YouTube errors with missing-browser database errors.
+    """
+    import os
+    env_browser = (os.environ.get("YOUTUBE_COOKIES_BROWSER") or "").strip()
+    if env_browser:
+        return {
+            "cookiesfrombrowser": (env_browser,),
+            "js_runtimes": {"node": {}},
+            "remote_components": ["ejs:github"],
+            "format": fmt,
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+        }
+
+    # Only auto-probe Firefox when its profile directory is actually present
+    appdata = os.environ.get("APPDATA", "")
+    localappdata = os.environ.get("LOCALAPPDATA", "")
+    ff_dirs = [
+        Path.home() / ".mozilla" / "firefox",
+        Path(appdata) / "Mozilla" / "Firefox" / "Profiles" if appdata else None,
+        Path(localappdata) / "Packages" if localappdata else None,
+    ]
+    has_firefox = False
+    for d in ff_dirs:
+        if not d or not d.exists():
+            continue
+        if d.name == "Packages":
+            if any(p.is_dir() and "Mozilla.Firefox" in p.name for p in d.iterdir()):
+                has_firefox = True
+                break
+        elif any(d.iterdir()):
+            has_firefox = True
+            break
+
+    if not has_firefox:
+        return None
+
+    return {
+        "cookiesfrombrowser": ("firefox",),
+        "js_runtimes": {"node": {}},
+        "remote_components": ["ejs:github"],
+        "format": fmt,
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+    }
+
+
+def _format_ytdlp_error_hint(clean_id: str, err: Exception | None) -> str:
+    msg = str(err or "Unknown extraction error")
+    lower = msg.lower()
+    if "sign in to confirm" in lower or "not a bot" in lower or "429" in lower or "too many requests" in lower:
+        return (
+            f"{msg} | Hint: YouTube is rate-limiting or requesting sign-in from this IP. "
+            f"Export a Netscape-format cookies.txt into '{ROOT_DIR / 'cookies.txt'}' "
+            f"(or set YOUTUBE_COOKIE_FILE / YOUTUBE_COOKIES_BROWSER in .env) and restart Linus."
+        )
+    return msg
+
+
 def extract_stream_url(video_id: str, force_refresh: bool = False) -> dict | None:
     """
     Extract the best-quality direct audio stream URL for a YouTube video.
     Results are cached for 5 minutes to avoid repeated extraction.
-    Uses resilient multi-strategy fallbacks to bypass YouTube bot detection challenges.
+    Uses resilient yt-dlp client/format fallbacks and configured cookies when present.
     Returns dict with url, http_headers, mime_type, title, artist, thumbnail, duration.
     """
     clean_id = _sanitize_video_id(video_id)
@@ -968,41 +1033,30 @@ def extract_stream_url(video_id: str, force_refresh: bool = False) -> dict | Non
                 return cached
 
     url = f"https://www.youtube.com/watch?v={clean_id}"
+    audio_fmt = "bestaudio[ext=m4a]/bestaudio/best[acodec!=none]/best"
 
-    # Multi-pass strategies to bypass bot checks:
-    # Pass 1: Primary options (player_client: android/ios/web, EJS, cookies if present)
-    # Pass 2: Android mobile client fallback (bypasses web challenge)
-    # Pass 3: Firefox browser session cookies if present
     strategies = [
-        # Strategy 1: Standard base options with resilient audio format selector
+        # Strategy 1: Primary base options (cookies.txt / env browser if configured)
         lambda: {
             **get_youtube_base_opts(),
-            "format": "bestaudio[ext=m4a]/bestaudio/best[acodec!=none]/best",
+            "format": audio_fmt,
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
         },
-        # Strategy 2: Android client fallback with direct stream format
+        # Strategy 2: Alternate mobile client format fallback (supports audio-only & muxed)
         lambda: {
-            "js_runtimes": {"node": {}},
-            "remote_components": ["ejs:github"],
-            "extractor_args": {"youtube": {"player_client": ["android", "ios"]}},
-            "format": "best[acodec!=none]/best",
-            "quiet": True,
-            "no_warnings": True,
-            "noplaylist": True,
-        },
-        # Strategy 3: Try Firefox browser cookies if installed
-        lambda: {
-            "cookiesfrombrowser": ("firefox",),
-            "js_runtimes": {"node": {}},
-            "remote_components": ["ejs:github"],
-            "format": "bestaudio/best",
+            **get_youtube_base_opts(clients=["android", "ios"]),
+            "format": audio_fmt,
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
         },
     ]
+
+    cookie_strat = _build_configured_cookie_strategy(audio_fmt)
+    if cookie_strat is not None:
+        strategies.append(lambda: cookie_strat)
 
     import yt_dlp
     last_err = None
@@ -1054,10 +1108,14 @@ def extract_stream_url(video_id: str, force_refresh: bool = False) -> dict | Non
 
                 return result
         except Exception as exc:
+            err_msg = str(exc).lower()
+            # Keep the real YouTube error instead of overwriting it with a missing browser DB error
+            if "could not find" in err_msg and "cookies database" in err_msg and last_err is not None:
+                continue
             last_err = exc
             continue
 
-    print(f"[Downloader] Failed to extract audio stream for {clean_id}: {last_err}")
+    print(f"[Downloader] Failed to extract audio stream for {clean_id}: {_format_ytdlp_error_hint(clean_id, last_err)}")
     return None
 
 
@@ -1080,6 +1138,7 @@ def extract_video_stream_url(video_id: str, force_refresh: bool = False) -> dict
 
     url = f"https://www.youtube.com/watch?v={clean_id}"
 
+    video_fmt = "best[ext=mp4]/best"
     strategies = [
         lambda: {
             **get_youtube_base_opts(clients=["android"]),
@@ -1089,24 +1148,17 @@ def extract_video_stream_url(video_id: str, force_refresh: bool = False) -> dict
             "noplaylist": True,
         },
         lambda: {
-            "js_runtimes": {"node": {}},
-            "remote_components": ["ejs:github"],
-            "extractor_args": {"youtube": {"player_client": ["android", "ios"]}},
-            "format": "best[ext=mp4]/best",
-            "quiet": True,
-            "no_warnings": True,
-            "noplaylist": True,
-        },
-        lambda: {
-            "cookiesfrombrowser": ("firefox",),
-            "js_runtimes": {"node": {}},
-            "remote_components": ["ejs:github"],
-            "format": "best[ext=mp4]/best",
+            **get_youtube_base_opts(clients=["android", "ios"]),
+            "format": video_fmt,
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
         },
     ]
+
+    cookie_strat = _build_configured_cookie_strategy(video_fmt)
+    if cookie_strat is not None:
+        strategies.append(lambda: cookie_strat)
 
     import yt_dlp
     last_err = None
@@ -1155,10 +1207,13 @@ def extract_video_stream_url(video_id: str, force_refresh: bool = False) -> dict
 
                 return result
         except Exception as exc:
+            err_msg = str(exc).lower()
+            if "could not find" in err_msg and "cookies database" in err_msg and last_err is not None:
+                continue
             last_err = exc
             continue
 
-    print(f"[Downloader] Failed to extract video stream for {clean_id}: {last_err}")
+    print(f"[Downloader] Failed to extract video stream for {clean_id}: {_format_ytdlp_error_hint(clean_id, last_err)}")
     return None
 
 
@@ -1240,5 +1295,165 @@ def extract_playlist_info(url: str, limit: int = 150) -> dict | None:
     except Exception as exc:
         print(f"[Downloader] Playlist extraction error for {clean_url}: {exc}")
         return None
+
+
+# ---------------------------------------------------------------------------
+# Throttled & Cached YouTube RD Radio Fetcher (Prevents HTTP 429 Storms)
+# ---------------------------------------------------------------------------
+
+_rd_cache: dict[str, dict] = {}
+_rd_inflight: set[str] = set()
+_rd_lock = threading.Lock()
+_rd_last_request_ts = 0.0
+_rd_cooldown_until = 0.0
+_RD_CACHE_TTL = 1800.0       # 30 minutes per seed video
+_RD_EMPTY_CACHE_TTL = 300.0  # 5 minutes negative cache on empty result
+_RD_MIN_INTERVAL = 2.5       # Minimum spacing between outbound RD fetches (seconds)
+_RD_COOLDOWN_SECONDS = 600.0 # 10-minute circuit-breaker pause after 429 / bot warning
+
+
+def is_youtube_rate_limited() -> bool:
+    """Returns True when YouTube recently returned HTTP 429 / bot-check backoff."""
+    with _rd_lock:
+        return time.time() < _rd_cooldown_until
+
+
+def _trigger_youtube_cooldown(reason: str) -> None:
+    global _rd_cooldown_until
+    with _rd_lock:
+        now = time.time()
+        already_cooling = now < _rd_cooldown_until
+        _rd_cooldown_until = max(_rd_cooldown_until, now + _RD_COOLDOWN_SECONDS)
+    if not already_cooling:
+        mins = int(round(_RD_COOLDOWN_SECONDS / 60))
+        print(f"[Downloader] YouTube rate-limit backoff active for {mins}m ({reason}). Skipping background RD radio fetches.")
+
+
+def fetch_youtube_rd_entries(
+    video_id: str,
+    limit: int = 25,
+    max_age_seconds: float = _RD_CACHE_TTL,
+    timeout: int = 5,
+) -> list[dict]:
+    """
+    Fetch YouTube Mix (`list=RD<video_id>`) flat entries gently:
+      - Tier 1: In-memory TTL cache (shared across all recommendation callers)
+      - Tier 2: Persistent SQLite search_cache (`__rd__:<video_id>`)
+      - Single-flight dedup (skips duplicate concurrent fetches for the same video_id)
+      - Minimum 2.5s spacing between outbound RD fetches (non-blocking skip if too soon)
+      - 10-minute circuit-breaker pause on HTTP 429 / bot warnings (including non-fatal yt-dlp warnings)
+    Returns a list of lightweight entry dicts, or [] when throttled/cached-empty/unavailable.
+    """
+    clean_vid = _sanitize_video_id(str(video_id or "").replace("yt:", "").strip())
+    if not clean_vid:
+        return []
+
+    fetch_limit = max(1, min(int(limit or 25), 50))
+    now = time.time()
+    db_key = f"__rd__:{clean_vid}"
+
+    # 1. Check RAM cache
+    with _rd_lock:
+        cached = _rd_cache.get(clean_vid)
+        if cached:
+            ttl = max_age_seconds if cached["entries"] else _RD_EMPTY_CACHE_TTL
+            if (now - cached["_time"]) < ttl:
+                return list(cached["entries"][:fetch_limit])
+
+    # 2. Check persistent SQLite cache
+    try:
+        db_entries = db.get_search_cache(db_key, max_age_seconds=max_age_seconds)
+        if isinstance(db_entries, list) and db_entries:
+            with _rd_lock:
+                _rd_cache[clean_vid] = {"entries": db_entries, "_time": now}
+            return list(db_entries[:fetch_limit])
+    except Exception:
+        pass
+
+    # 3. Check cooldown, spacing gate, and in-flight dedup (non-blocking)
+    global _rd_last_request_ts
+    with _rd_lock:
+        now = time.time()
+        if now < _rd_cooldown_until:
+            return []
+        if clean_vid in _rd_inflight:
+            return []
+        if (now - _rd_last_request_ts) < _RD_MIN_INTERVAL:
+            return []
+        _rd_inflight.add(clean_vid)
+        _rd_last_request_ts = now
+
+    rate_limited_flag = {"hit": False, "msg": ""}
+
+    class _RateLimitLogger:
+        def debug(self, msg):
+            pass
+
+        def info(self, msg):
+            pass
+
+        def warning(self, msg):
+            low = str(msg).lower()
+            if "429" in low or "too many requests" in low or "sign in to confirm" in low or "not a bot" in low:
+                rate_limited_flag["hit"] = True
+                rate_limited_flag["msg"] = str(msg).strip()
+
+        def error(self, msg):
+            low = str(msg).lower()
+            if "429" in low or "too many requests" in low or "sign in to confirm" in low or "not a bot" in low:
+                rate_limited_flag["hit"] = True
+                rate_limited_flag["msg"] = str(msg).strip()
+
+    entries: list[dict] = []
+    try:
+        import yt_dlp
+        rd_url = f"https://www.youtube.com/watch?v={clean_vid}&list=RD{clean_vid}"
+        ydl_opts = get_youtube_base_opts()
+        ydl_opts.update({
+            "quiet": True,
+            "no_warnings": True,
+            "extract_flat": True,
+            "skip_download": True,
+            "playlist_items": f"1-{fetch_limit}",
+            "socket_timeout": timeout,
+            "logger": _RateLimitLogger(),
+        })
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(rd_url, download=False) or {}
+            raw_entries = info.get("entries") or []
+            for e in raw_entries:
+                if not isinstance(e, dict) or not e.get("id"):
+                    continue
+                entries.append({
+                    "id": e.get("id"),
+                    "title": e.get("title") or "",
+                    "uploader": e.get("uploader") or "",
+                    "channel": e.get("channel") or "",
+                    "duration": e.get("duration") or 0,
+                })
+    except Exception as exc:
+        low = str(exc).lower()
+        if "429" in low or "too many requests" in low or "sign in to confirm" in low or "not a bot" in low:
+            rate_limited_flag["hit"] = True
+            rate_limited_flag["msg"] = str(exc).strip()
+    finally:
+        with _rd_lock:
+            _rd_inflight.discard(clean_vid)
+
+    if rate_limited_flag["hit"]:
+        _trigger_youtube_cooldown("HTTP 429 / verification requested")
+        return []
+
+    with _rd_lock:
+        _rd_cache[clean_vid] = {"entries": entries, "_time": time.time()}
+
+    if entries:
+        try:
+            db.set_search_cache(db_key, entries)
+        except Exception:
+            pass
+
+    return list(entries[:fetch_limit])
+
 
 

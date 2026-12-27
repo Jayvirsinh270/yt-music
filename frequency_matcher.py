@@ -228,35 +228,27 @@ def _fetch_artist_seed_and_rd(artist: str, per_artist_limit: int = 10) -> tuple[
         top_vid = anchors[0].get("video_id", "")
         if top_vid:
             try:
-                import yt_dlp
-                ydl_opts = dl.get_youtube_base_opts()
-                ydl_opts.update({
-                    "quiet": True,
-                    "extract_flat": True,
-                    "skip_download": True,
-                    "playlist_items": f"1-{per_artist_limit + 6}",
-                    "socket_timeout": 5,
-                })
-                rd_url = f"https://www.youtube.com/watch?v={top_vid}&list=RD{top_vid}"
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(rd_url, download=False) or {}
-                    entries = info.get("entries") or []
-                    seen_v = {a["video_id"] for a in anchors if a.get("video_id")}
-                    seen_f = set()
-                    filtered_rd = rec._filter_yt_results(entries, seen_v, seen_f)
-                    for e in filtered_rd[:per_artist_limit]:
-                        vid = e.get("id") or e.get("video_id")
-                        if not vid:
-                            continue
-                        rd_peers.append(
-                            rec._build_yt_track(
-                                vid,
-                                e.get("title", ""),
-                                e.get("uploader") or e.get("channel") or artist,
-                                e.get("duration") or 0,
-                                f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-                            )
+                entries = dl.fetch_youtube_rd_entries(
+                    top_vid,
+                    limit=per_artist_limit + 6,
+                    timeout=5,
+                )
+                seen_v = {a["video_id"] for a in anchors if a.get("video_id")}
+                seen_f = set()
+                filtered_rd = rec._filter_yt_results(entries, seen_v, seen_f)
+                for e in filtered_rd[:per_artist_limit]:
+                    vid = e.get("id") or e.get("video_id")
+                    if not vid:
+                        continue
+                    rd_peers.append(
+                        rec._build_yt_track(
+                            vid,
+                            e.get("title", ""),
+                            e.get("uploader") or e.get("channel") or artist,
+                            e.get("duration") or 0,
+                            f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
                         )
+                    )
             except Exception:
                 pass
 

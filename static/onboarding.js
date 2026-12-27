@@ -93,8 +93,8 @@
     const count = _selected.length;
     if (countEl) {
       countEl.textContent = count >= 3
-        ? `${count} selected — ready!`
-        : `${count} / 3+ selected`;
+        ? `${count} selected — great mix!`
+        : `${count} selected (3+ recommended)`;
     }
 
     if (pillsEl) {

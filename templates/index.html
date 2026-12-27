@@ -7,7 +7,7 @@
 
   <!-- PWA: Manifest & Theme -->
   <link rel="manifest" href="/static/manifest.json">
-  <meta name="theme-color" content="#1a1a2e">
+  <meta name="theme-color" content="#0d0a08">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,17 +18,20 @@
   <!-- Typography & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
   
+  <!-- Shared Design Tokens & Accessibility Foundation -->
+  <link rel="stylesheet" href="/static/tokens.css?v=1.0">
   <!-- Consolidated Stylesheet -->
-  <link rel="stylesheet" href="/static/styles.css?v=8.4">
+  <link rel="stylesheet" href="/static/styles.css?v=8.7">
   <link rel="stylesheet" href="/static/dj_styles.css?v=1.3">
   <link rel="stylesheet" href="/static/tour.css?v=1.0">
   <link rel="stylesheet" href="/static/artist_hub.css?v=1.0">
   <link rel="stylesheet" href="/static/auth.css?v=1.0">
   <link rel="stylesheet" href="/static/podcasts.css?v=1.0">
   <link rel="stylesheet" href="/static/onboarding.css?v=1.2">
+  <link rel="stylesheet" href="/static/eclipse.css?v=1.0">
 </head>
 <body>
   {% include 'components/quote_splash.html' %}
@@ -133,25 +136,26 @@
 
   <script src="/static/dj_engine.js?v=11.6"></script>
   <script src="/static/dj_ui.js?v=11.6"></script>
-  <script src="/static/app.js?v=13.5"></script>
+  <script src="/static/app.js?v=13.7"></script>
   <script src="/static/connect.js?v=1.0"></script>
   <script src="/static/waveform.js?v=1.1"></script>
   <script src="/static/youtube.js?v=12.0"></script>
-  <script src="/static/audio_dsp.js?v=11.8"></script>
-  <script src="/static/keyboard.js?v=12.0"></script>
+  <script src="/static/audio_dsp.js?v=11.9"></script>
+  <script src="/static/keyboard.js?v=12.1"></script>
   <script src="/static/command_palette.js?v=12.0"></script>
   <script src="/static/visualizers.js?v=11.7"></script>
-  <script src="/static/fullscreen.js?v=11.6"></script>
-  <script src="/static/theme_studio.js?v=11.6"></script>
+  <script src="/static/eclipse.js?v=1.0"></script>
+  <script src="/static/fullscreen.js?v=11.9"></script>
+  <script src="/static/theme_studio.js?v=11.7"></script>
   <script src="/static/recommendations.js?v=12.0"></script>
   <script src="/static/discord_rpc.js?v=11.6"></script>
   <script src="/static/smart_playlists.js?v=11.6"></script>
-  <script src="/static/tour.js?v=12.0"></script>
+  <script src="/static/tour.js?v=12.1"></script>
   <script src="/static/lastfm.js?v=1.0"></script>
   <script src="/static/artist_hub.js?v=1.0"></script>
   <script src="/static/auth.js?v=1.0"></script>
   <script src="/static/podcasts.js?v=1.0"></script>
-  <script src="/static/onboarding.js?v=1.2"></script>
+  <script src="/static/onboarding.js?v=1.3"></script>
 
   <!-- PWA: Service Worker Registration & Cache Auto-Purge -->
   <script>

@@ -4,22 +4,22 @@
    ========================================================================== */
 
 :root {
-  --bg-primary: #0b0e14;
-  --bg-surface: #131722;
-  --bg-surface-elevated: #1a202e;
-  --bg-glass: rgba(19, 23, 34, 0.75);
-  --bg-glass-heavy: rgba(14, 18, 27, 0.88);
-  --border-glass: rgba(255, 255, 255, 0.08);
-  --border-glass-bright: rgba(255, 255, 255, 0.16);
+  --bg-primary: var(--linus-bg, #0d0a08);
+  --bg-surface: var(--linus-surface, #17120e);
+  --bg-surface-elevated: var(--linus-surface-hover, #221a14);
+  --bg-glass: var(--linus-surface-glass, rgba(23, 18, 14, 0.86));
+  --bg-glass-heavy: rgba(13, 10, 8, 0.92);
+  --border-glass: var(--linus-border, rgba(229, 169, 93, 0.14));
+  --border-glass-bright: rgba(229, 169, 93, 0.28);
   
-  --accent-teal: #2dd4bf;
-  --accent-sky: #38bdf8;
-  --accent-youtube: #ff334b;
-  --accent-spotify: #1ed760;
+  --accent-teal: var(--linus-accent, #e5a95d);
+  --accent-sky: #f59e0b;
+  --accent-youtube: #ff4d4d;
+  --accent-spotify: var(--linus-accent, #e5a95d);
   
-  --text-main: #ffffff;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-main: var(--linus-text, #fdf6ec);
+  --text-secondary: #cbb9a6;
+  --text-muted: var(--linus-text-muted, #9e8d7c);
   
   --radius-sm: 8px;
   --radius-md: 14px;
@@ -32,7 +32,7 @@
   --safe-top: env(safe-area-inset-top, 0px);
   
   --shadow-ambient: 0 16px 36px -8px rgba(0, 0, 0, 0.6);
-  --shadow-glow: 0 0 28px rgba(45, 212, 191, 0.35);
+  --shadow-glow: 0 0 28px var(--linus-accent-glow, rgba(229, 169, 93, 0.28));
 }
 
 *, *::before, *::after {
@@ -78,7 +78,7 @@ body.mobile-app {
 .blob-1 {
   width: 320px;
   height: 320px;
-  background: radial-gradient(circle, rgba(45, 212, 191, 0.45) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(229, 169, 93, 0.38) 0%, transparent 70%);
   top: -60px;
   left: -60px;
 }
@@ -86,7 +86,7 @@ body.mobile-app {
 .blob-2 {
   width: 380px;
   height: 380px;
-  background: radial-gradient(circle, rgba(255, 51, 75, 0.35) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(200, 120, 50, 0.28) 0%, transparent 70%);
   top: 30%;
   right: -80px;
   animation-duration: 28s;

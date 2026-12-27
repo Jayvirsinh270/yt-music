@@ -51,8 +51,8 @@ const DEFAULT_USER_THEME = {
   glowIntensity: 40,
   beatPulse: true,
   customVinylSticker: '',
-  welcomeQuote: true,
-  welcomeQuoteFrequency: 'always'
+  welcomeQuote: false,
+  welcomeQuoteFrequency: 'daily'
 };
 
 const VIDEO_WALLPAPER_URLS = {
@@ -407,10 +407,10 @@ function syncStudioUI() {
   $('#val-glow-intensity').textContent = `${userTheme.glowIntensity}%`;
   $('#toggle-beat-pulse').checked = userTheme.beatPulse;
   if ($('#toggle-welcome-quote')) {
-    $('#toggle-welcome-quote').checked = userTheme.welcomeQuote !== false;
+    $('#toggle-welcome-quote').checked = userTheme.welcomeQuote === true;
   }
   if ($('#welcome-quote-frequency')) {
-    $('#welcome-quote-frequency').value = userTheme.welcomeQuoteFrequency || 'always';
+    $('#welcome-quote-frequency').value = userTheme.welcomeQuoteFrequency || 'daily';
   }
 
   // Font presets
@@ -967,8 +967,8 @@ const DEFAULT_FS_THEME = {
   lyricsActiveGlow: '#e5a95d',
   lyricsInactiveColor: '#ffffff',
   lyricsShadowColor: '#000000',
-  lyricsPillOpacity: 15,
-  lyricsGlowStrength: 60
+  lyricsPillOpacity: 0,
+  lyricsGlowStrength: 45
 };
 
 fsTheme = JSON.parse(localStorage.getItem('linus_fs_theme') || 'null') || { ...DEFAULT_FS_THEME };
@@ -1009,8 +1009,8 @@ function applyFullscreenTheme(theme, save = true) {
   // Full Screen Lyrics & Glow Variables
   root.style.setProperty('--fs-lyrics-active', fsTheme.lyricsActiveColor);
   root.style.setProperty('--fs-lyrics-glow', hexToRgba(fsTheme.lyricsActiveGlow, (fsTheme.lyricsGlowStrength / 100)));
-  root.style.setProperty('--fs-lyrics-inactive', hexToRgba(fsTheme.lyricsInactiveColor, 0.45));
-  root.style.setProperty('--fs-lyrics-shadow', hexToRgba(fsTheme.lyricsShadowColor, 0.85));
+  root.style.setProperty('--fs-lyrics-inactive', hexToRgba(fsTheme.lyricsInactiveColor, 0.62));
+  root.style.setProperty('--fs-lyrics-shadow', hexToRgba(fsTheme.lyricsShadowColor, 0.92));
   root.style.setProperty('--fs-lyrics-pill-opacity', `${fsTheme.lyricsPillOpacity / 100}`);
 
   // Clear any conflicting inline background-color on dim overlay

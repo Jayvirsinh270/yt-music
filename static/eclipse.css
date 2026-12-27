@@ -1,0 +1,631 @@
+/* ============================================================
+   Linus — Eclipse Fullscreen Visualizer Mode (static/eclipse.css)
+   Album-color reactive edge glow, dense circular radial spectrum ring,
+   bold uppercase kinetic lyrics, and bottom-left curved queue wheel.
+   Designed to float effortlessly over the existing crossfade wallpaper system.
+   ============================================================ */
+
+#fs-player[data-mode="eclipse"] {
+  --eclipse-rgb: var(--chameleon-primary-rgb, 235, 165, 90);
+  --eclipse-rgb-2: var(--chameleon-secondary-rgb, 210, 110, 60);
+  --eclipse-energy: 0;
+  --eclipse-bass: 0;
+  --eclipse-ring-size: clamp(320px, min(58vh, 44vw), 600px);
+  --eclipse-art-size: calc(var(--eclipse-ring-size) * 0.44);
+}
+
+/* Break out of .fs-visuals max-height constraint so edge glow & wheel fill viewport */
+#fs-player[data-mode="eclipse"] .fs-visuals {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-height: none !important;
+  max-width: none !important;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+#fs-player[data-mode="eclipse"] .fs-header {
+  z-index: 25;
+}
+
+#fs-player[data-mode="eclipse"] .fs-dock-island {
+  z-index: 25;
+}
+
+/* Suppress default drifting aura orbs in Eclipse so wallpapers stay crisp */
+#fs-player[data-mode="eclipse"] .fs-aura-orbs {
+  opacity: 0.25;
+  transition: opacity 0.6s ease;
+}
+
+/* Eclipse root stage */
+#mode-eclipse {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  pointer-events: none;
+  animation: eclipseFadeIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes eclipseFadeIn {
+  0% { opacity: 0; transform: scale(1.018); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* ── Full-Viewport Audio-Reactive Album-Color Edge Glow ────── */
+.eclipse-edge-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  border-radius: 0;
+  opacity: calc(0.32 + var(--eclipse-energy, 0) * 0.68);
+  transition: box-shadow 120ms linear;
+  box-shadow:
+    inset 0 0 calc(34px + var(--eclipse-bass, 0) * 42px) calc(2px + var(--eclipse-bass, 0) * 6px) rgba(var(--eclipse-rgb), calc(0.58 + var(--eclipse-bass, 0) * 0.34)),
+    inset 0 0 calc(110px + var(--eclipse-energy, 0) * 120px) calc(8px + var(--eclipse-energy, 0) * 18px) rgba(var(--eclipse-rgb), calc(0.24 + var(--eclipse-energy, 0) * 0.26)),
+    inset 0 0 calc(210px + var(--eclipse-energy, 0) * 140px) 0 rgba(var(--eclipse-rgb-2), calc(0.14 + var(--eclipse-energy, 0) * 0.16));
+}
+
+.eclipse-edge-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid rgba(var(--eclipse-rgb), calc(0.28 + var(--eclipse-bass, 0) * 0.48));
+  box-shadow: inset 0 0 18px rgba(255, 244, 224, calc(0.12 + var(--eclipse-bass, 0) * 0.22));
+  pointer-events: none;
+}
+
+/* Feathered left scrim guarantees lyric contrast on bright wallpapers */
+.eclipse-lyrics-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse 46% 58% at 22% 44%, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.18) 55%, transparent 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, transparent 18%, transparent 78%, rgba(0, 0, 0, 0.48) 100%);
+}
+
+/* ── Center Zone: Radial Ring + Circular Album Art ─────────── */
+.eclipse-center-stage {
+  position: fixed;
+  left: 50%;
+  top: 49%;
+  width: var(--eclipse-ring-size);
+  height: var(--eclipse-ring-size);
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.eclipse-ring-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.eclipse-art-wrap {
+  position: relative;
+  width: var(--eclipse-art-size);
+  height: var(--eclipse-art-size);
+  border-radius: 50%;
+  padding: 0;
+  border: 1.5px solid rgba(255, 248, 232, 0.52);
+  background: radial-gradient(circle at 35% 30%, rgba(var(--eclipse-rgb), 0.35), rgba(10, 10, 14, 0.92));
+  box-shadow:
+    0 0 calc(26px + var(--eclipse-bass, 0) * 32px) rgba(var(--eclipse-rgb), calc(0.28 + var(--eclipse-bass, 0) * 0.35)),
+    0 18px 46px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  pointer-events: auto;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  transform: scale(calc(1 + var(--eclipse-bass, 0) * 0.048));
+  transition: border-color 0.28s ease;
+  will-change: transform;
+  outline: none;
+}
+
+.eclipse-art-wrap:hover {
+  border-color: rgba(255, 255, 255, 0.92);
+}
+
+.eclipse-art-wrap:focus-visible {
+  box-shadow:
+    0 0 0 3px rgba(var(--eclipse-rgb), 0.85),
+    0 18px 46px rgba(0, 0, 0, 0.72);
+}
+
+.eclipse-art-glow {
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--eclipse-rgb), 0.32) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.eclipse-album-art {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.eclipse-album-letter {
+  position: relative;
+  z-index: 1;
+  font-family: 'Outfit', sans-serif;
+  font-size: calc(var(--eclipse-art-size) * 0.38);
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+  user-select: none;
+}
+
+/* Subtle play/pause hover indicator on the central disc */
+.eclipse-art-play-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.36);
+  color: #fff;
+  font-size: clamp(28px, 4.2vw, 44px);
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+
+.eclipse-art-wrap:hover .eclipse-art-play-hint {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* ── Left Zone: Bold Uppercase Progressive Synced Lyrics ───── */
+.eclipse-lyrics-zone {
+  position: fixed;
+  left: clamp(28px, 5vw, 84px);
+  top: 40%;
+  transform: translateY(-50%);
+  width: min(34vw, 480px);
+  max-width: calc(50vw - var(--eclipse-ring-size) * 0.32 - 36px);
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.eclipse-lyrics-display {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  font-size: clamp(24px, 3vw, 46px);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+  text-align: left;
+  color: #fffdf7;
+  text-wrap: balance;
+  min-height: 1.2em;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.eclipse-lyrics-display.is-switching {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.eclipse-lyrics-display .ecl-word {
+  display: inline-block;
+  margin-right: 0.26em;
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  transition:
+    opacity 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 0.2s ease,
+    text-shadow 0.2s ease;
+  text-shadow:
+    0 2px 18px rgba(0, 0, 0, 0.78),
+    0 0 26px rgba(var(--eclipse-rgb), 0.28);
+  will-change: opacity, transform;
+}
+
+.eclipse-lyrics-display .ecl-word.is-revealed {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.eclipse-lyrics-display .ecl-word.is-current {
+  opacity: 1;
+  transform: translateY(0) scale(1.03);
+  color: #ffffff;
+  text-shadow:
+    0 0 18px rgba(255, 252, 240, 0.82),
+    0 0 38px rgba(var(--eclipse-rgb), 0.88),
+    0 3px 20px rgba(0, 0, 0, 0.75);
+}
+
+.eclipse-lyrics-display.is-plain {
+  font-size: clamp(18px, 1.9vw, 26px);
+  font-weight: 700;
+  opacity: 0.78;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+}
+
+/* Subtle next-line whisper preview */
+.eclipse-lyrics-next {
+  margin-top: 12px;
+  font-size: clamp(12px, 1.05vw, 15px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.36);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+  line-height: 1.3;
+  text-transform: uppercase;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+/* Compact track identity tag underneath lyrics */
+.eclipse-track-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(8, 8, 12, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: 'Outfit', sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.76);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+  opacity: 0.88;
+  transition: opacity 0.35s ease;
+}
+
+.eclipse-meta-title {
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.eclipse-meta-sep {
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.eclipse-meta-artist {
+  color: rgba(255, 255, 255, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+}
+
+/* ── Bottom-Left Zone: Spinning Concentric Disc & Curved Queue Wheel ── */
+.eclipse-queue-wheel {
+  position: fixed;
+  left: clamp(20px, 2.6vw, 44px);
+  bottom: clamp(104px, 13vh, 132px);
+  width: 112px;
+  height: 112px;
+  z-index: 8;
+  pointer-events: none;
+  transition: bottom 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Drop lower into corner smoothly when bottom HUD auto-hides */
+#fs-player.fs-idle[data-mode="eclipse"] .eclipse-queue-wheel,
+#fs-player.fs-locked[data-mode="eclipse"] .eclipse-queue-wheel {
+  bottom: clamp(22px, 3.6vh, 42px);
+}
+
+.eclipse-wheel-hub {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  outline: none;
+}
+
+.eclipse-wheel-hub:hover {
+  transform: scale(1.06);
+}
+
+.eclipse-wheel-hub:focus-visible .eclipse-wheel-ring-1 {
+  border-color: #fff;
+}
+
+.eclipse-wheel-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px solid rgba(var(--eclipse-rgb), 0.48);
+  animation: eclipseSpin 18s linear infinite;
+  animation-play-state: paused;
+}
+
+#fs-player.playing .eclipse-wheel-ring {
+  animation-play-state: running;
+}
+
+.eclipse-wheel-ring-1 {
+  inset: 0;
+  border-style: solid;
+  border-color: rgba(var(--eclipse-rgb), 0.42) rgba(255, 255, 255, 0.14) rgba(var(--eclipse-rgb), 0.68) rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 24px rgba(var(--eclipse-rgb), 0.22);
+}
+
+.eclipse-wheel-ring-2 {
+  inset: 9px;
+  border-color: rgba(255, 240, 210, 0.35) transparent rgba(var(--eclipse-rgb), 0.55) transparent;
+  animation-duration: 12s;
+  animation-direction: reverse;
+}
+
+.eclipse-wheel-ring-3 {
+  inset: 18px;
+  border-color: rgba(var(--eclipse-rgb), 0.65) rgba(255, 255, 255, 0.28) transparent rgba(var(--eclipse-rgb), 0.24);
+  animation-duration: 9s;
+}
+
+.eclipse-wheel-core {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 30% 30%, rgba(var(--eclipse-rgb), 0.65), rgba(14, 14, 18, 0.96));
+  border: 1.5px solid rgba(255, 245, 224, 0.42);
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.72), 0 0 14px rgba(var(--eclipse-rgb), 0.34);
+  animation: eclipseSpin 22s linear infinite;
+  animation-play-state: paused;
+}
+
+#fs-player.playing .eclipse-wheel-core {
+  animation-play-state: running;
+}
+
+.eclipse-wheel-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.eclipse-wheel-letter {
+  font-family: 'Outfit', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+@keyframes eclipseSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Curved arc items radiating outward from the hub */
+.eclipse-wheel-arc {
+  position: absolute;
+  left: 54px;
+  bottom: 54px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.eclipse-arc-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 8, 12, 0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.86);
+  cursor: pointer;
+  pointer-events: auto;
+  transform-origin: left center;
+  transform:
+    rotate(var(--arc-angle, 0deg))
+    translateX(var(--arc-dist, 68px))
+    translateY(-50%);
+  opacity: var(--arc-opacity, 0.85);
+  transition:
+    transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    opacity 0.2s ease,
+    box-shadow 0.2s ease;
+  text-align: left;
+  max-width: 172px;
+  outline: none;
+}
+
+.eclipse-arc-item:hover,
+.eclipse-arc-item:focus-visible {
+  opacity: 1;
+  background: rgba(18, 18, 24, 0.82);
+  border-color: rgba(var(--eclipse-rgb), 0.72);
+  box-shadow: 0 0 18px rgba(var(--eclipse-rgb), 0.3);
+  transform:
+    rotate(var(--arc-angle, 0deg))
+    translateX(calc(var(--arc-dist, 68px) + 6px))
+    translateY(-50%)
+    scale(1.04);
+  z-index: 10;
+}
+
+.eclipse-arc-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(var(--eclipse-rgb), 0.35);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.eclipse-arc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.eclipse-arc-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.eclipse-arc-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 122px;
+  letter-spacing: 0.01em;
+}
+
+.eclipse-arc-artist {
+  font-family: 'Outfit', sans-serif;
+  font-size: 9px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 122px;
+}
+
+/* ── Responsive Layout ─────────────────────────────────────── */
+@media (max-width: 1120px) {
+  #fs-player[data-mode="eclipse"] {
+    --eclipse-ring-size: clamp(280px, min(52vh, 42vw), 460px);
+  }
+  .eclipse-lyrics-zone {
+    left: 24px;
+    width: min(36vw, 340px);
+    max-width: calc(50vw - var(--eclipse-ring-size) * 0.34 - 24px);
+  }
+  .eclipse-lyrics-display {
+    font-size: clamp(20px, 2.7vw, 34px);
+  }
+  .eclipse-arc-item {
+    max-width: 144px;
+  }
+  .eclipse-arc-title,
+  .eclipse-arc-artist {
+    max-width: 96px;
+  }
+}
+
+@media (max-width: 820px) {
+  #fs-player[data-mode="eclipse"] {
+    --eclipse-ring-size: min(74vw, 320px);
+  }
+  .eclipse-center-stage {
+    left: 50%;
+    top: 38%;
+  }
+  .eclipse-lyrics-zone {
+    left: 50%;
+    top: 66%;
+    transform: translate(-50%, 0);
+    width: min(88vw, 440px);
+    max-width: 90vw;
+    align-items: center;
+    text-align: center;
+  }
+  .eclipse-lyrics-display {
+    text-align: center;
+    font-size: clamp(20px, 5.4vw, 30px);
+  }
+  .eclipse-lyrics-scrim {
+    background:
+      radial-gradient(ellipse 90% 38% at 50% 72%, rgba(0, 0, 0, 0.56) 0%, transparent 100%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, transparent 20%, transparent 78%, rgba(0, 0, 0, 0.52) 100%);
+  }
+  .eclipse-queue-wheel {
+    display: none;
+  }
+}
+
+/* Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .eclipse-wheel-ring,
+  .eclipse-wheel-core {
+    animation: none !important;
+  }
+  .eclipse-art-wrap {
+    transform: none !important;
+  }
+  .eclipse-lyrics-display .ecl-word {
+    transition: opacity 0.15s ease !important;
+    transform: none !important;
+  }
+}

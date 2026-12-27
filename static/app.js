@@ -687,7 +687,8 @@ function hydrate(data) {
 }
 
 // ---- Animated Sidebar & Edge Trigger Architecture -----------
-let isSidebarPinned = localStorage.getItem('linus_sidebar_pinned') === 'true';
+const _savedSidebarPinPref = localStorage.getItem('linus_sidebar_pinned');
+let isSidebarPinned = _savedSidebarPinPref === null ? (window.innerWidth > 860) : (_savedSidebarPinPref === 'true');
 let sidebarIntroTimer = null;
 let hasSidebarIntroPlayed = false;
 
@@ -774,41 +775,11 @@ if (edgeTrigger) {
 }
 
 
-// Initial greeting roll-out animation when website opens
+// Initial sidebar docking (no distracting 2.8s intro slide-out on load)
 function initSidebarRolloutIntro() {
   if (hasSidebarIntroPlayed) return;
   hasSidebarIntroPlayed = true;
-
   applySidebarPinnedState();
-  if (isSidebarPinned) return; // Already docked, skip retraction
-
-  const sidebar = $('#sidebar');
-  if (!sidebar) return;
-
-  // Add intro animation classes so user watches the sidebar roll out smoothly
-  document.body.classList.add('sidebar-intro-active');
-  sidebar.classList.add('sidebar-intro-rollout');
-
-  // Cancel retraction if user hovers or interacts with sidebar during the intro rollout
-  const cancelIntroAutoClose = () => {
-    if (sidebarIntroTimer) {
-      clearTimeout(sidebarIntroTimer);
-      sidebarIntroTimer = null;
-    }
-    sidebar.classList.remove('sidebar-intro-rollout');
-    openSidebar();
-    sidebar.removeEventListener('pointerenter', cancelIntroAutoClose);
-    sidebar.removeEventListener('touchstart', cancelIntroAutoClose);
-  };
-  sidebar.addEventListener('pointerenter', cancelIntroAutoClose, { once: true });
-  sidebar.addEventListener('touchstart', cancelIntroAutoClose, { once: true, passive: true });
-
-  // Let the sidebar display and then smoothly glide back into the edge
-  sidebarIntroTimer = setTimeout(() => {
-    sidebar.classList.remove('sidebar-intro-rollout');
-    document.body.classList.remove('sidebar-intro-active');
-    sidebarIntroTimer = null;
-  }, 2800);
 }
 
 // ---- Views --------------------------------------------------
@@ -6580,7 +6551,7 @@ if (sleepQuickBtn && sleepQuickPopover) {
   sleepQuickBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const isShowing = sleepQuickPopover.classList.contains('show');
-    document.querySelectorAll('.studio-fx-popover, .sleep-quick-popover').forEach(p => p.classList.remove('show'));
+    document.querySelectorAll('.sleep-quick-popover').forEach(p => p.classList.remove('show'));
     if (!isShowing) sleepQuickPopover.classList.add('show');
   });
 
@@ -7411,15 +7382,20 @@ function initQuoteSplash() {
     userThemeObj = window.userTheme || JSON.parse(localStorage.getItem('linus_custom_theme') || '{}') || {};
   } catch (e) {}
 
-  const isEnabled = (localStorage.getItem('linus_welcome_quote') !== 'false') && (userThemeObj.welcomeQuote !== false);
+  const savedPref = localStorage.getItem('linus_welcome_quote');
+  const isEnabled = savedPref === 'true' || (savedPref === null && userThemeObj.welcomeQuote === true);
   if (!isEnabled) {
     overlay.classList.add('hidden');
     overlay.style.display = 'none';
     quoteSplashIsDismissed = true;
+    window.quoteSplashIsDismissed = true;
     return;
   }
 
-  const frequency = localStorage.getItem('linus_welcome_quote_freq') || userThemeObj.welcomeQuoteFrequency || 'always';
+  overlay.classList.remove('hidden');
+  overlay.style.display = '';
+
+  const frequency = localStorage.getItem('linus_welcome_quote_freq') || userThemeObj.welcomeQuoteFrequency || 'daily';
   const todayStr = new Date().toISOString().slice(0, 10);
   const lastShownDate = localStorage.getItem('linus_last_quote_date');
 
@@ -7539,6 +7515,141 @@ function initExploreQuoteCard() {
 initQuoteSplash();
 initExploreQuoteCard();
 initLivingAuraEngine();
+
+// ---- P1 UX Enhancements: Live Topbar Search, Compact Popovers & Library Tabs ----
+(function initP1UxEnhancements() {
+  // 1. Library View Sub-Tabs: For You | My Library | Insights
+  const libView = $('#library-view');
+  const libTabBtns = document.querySelectorAll('.lib-subtab-btn');
+  const setLibraryTab = (tab) => {
+    if (!libView || !tab) return;
+    libView.dataset.libTab = tab;
+    libTabBtns.forEach(btn => {
+      const active = btn.dataset.libTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    try { sessionStorage.setItem('linus_lib_tab', tab); } catch (e) {}
+  };
+  if (libView && libTabBtns.length) {
+    let savedTab = 'home';
+    try { savedTab = sessionStorage.getItem('linus_lib_tab') || 'home'; } catch (e) {}
+    if (!['home', 'collection', 'insights'].includes(savedTab)) savedTab = 'home';
+    setLibraryTab(savedTab);
+    libTabBtns.forEach(btn => {
+      btn.addEventListener('click', () => setLibraryTab(btn.dataset.libTab));
+    });
+  }
+
+  // 2. Compact Overflow Popovers (Player Bar '⋯' & Fullscreen Header '⋯')
+  const wirePopover = (btnSel, popSel) => {
+    const btn = $(btnSel);
+    const pop = $(popSel);
+    if (!btn || !pop) return;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !pop.classList.contains('show');
+      document.querySelectorAll('.compact-action-popover.show').forEach(p => p.classList.remove('show'));
+      if (willOpen) pop.classList.add('show');
+    });
+    pop.addEventListener('click', (e) => {
+      if (e.target.closest('button')) pop.classList.remove('show');
+    });
+  };
+  wirePopover('#now-more-btn', '#now-more-popover');
+  wirePopover('#fs-more-btn', '#fs-more-popover');
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.compact-action-popover.show').forEach(p => p.classList.remove('show'));
+  });
+
+  // 3. Instant Live Topbar Search Dropdown (visible feedback from ANY view)
+  const searchInput = $('#search');
+  const dropdown = $('#topbar-search-dropdown');
+  const searchAnchor = searchInput?.closest('.topbar-search-anchor');
+  if (searchInput && dropdown) {
+    const hideDropdown = () => dropdown.classList.add('hidden');
+    const renderDropdown = () => {
+      const raw = (searchInput.value || '').trim();
+      if (!raw) {
+        hideDropdown();
+        return;
+      }
+      const q = raw.toLowerCase();
+      const qWords = q.split(/\s+/).filter(Boolean);
+      const localMatches = (state.tracks || [])
+        .filter(t => t && t.media_type !== 'video')
+        .filter(t => {
+          const hay = `${t.title || ''} ${t.artist || ''} ${t.album || ''} ${t.category || ''}`.toLowerCase();
+          return qWords.every(w => hay.includes(w));
+        })
+        .slice(0, 6);
+
+      const safeRaw = escapeHtml(raw);
+      let html = '';
+      if (localMatches.length) {
+        html += `<div class="tsd-section-label">In Your Library</div>`;
+        html += localMatches.map(t => {
+          const art = t.artwork_url ? `<img src="${escapeHtml(t.artwork_url)}" alt="" class="tsd-thumb">` : `<div class="tsd-thumb tsd-thumb-fallback"><i class="ph-fill ph-music-note"></i></div>`;
+          return `<button type="button" class="tsd-item" data-tsd-play="${escapeHtml(t.id)}">
+            ${art}
+            <span class="tsd-meta">
+              <strong>${escapeHtml(t.title || 'Untitled')}</strong>
+              <span>${escapeHtml(t.artist || 'Unknown artist')}</span>
+            </span>
+            <i class="ph-fill ph-play tsd-play-icon"></i>
+          </button>`;
+        }).join('');
+      } else {
+        html += `<div class="tsd-empty">No local matches for "${safeRaw}"</div>`;
+      }
+      html += `<div class="tsd-divider"></div>
+        <button type="button" class="tsd-item tsd-action" data-tsd-yt="1">
+          <div class="tsd-thumb tsd-thumb-yt"><i class="ph-fill ph-youtube-logo"></i></div>
+          <span class="tsd-meta"><strong>Search YouTube for "${safeRaw}"</strong><span>Explore online catalog</span></span>
+          <i class="ph-bold ph-arrow-right tsd-play-icon"></i>
+        </button>`;
+      dropdown.innerHTML = html;
+      dropdown.classList.remove('hidden');
+    };
+
+    let tsdTimer = null;
+    searchInput.addEventListener('input', () => {
+      clearTimeout(tsdTimer);
+      tsdTimer = setTimeout(renderDropdown, 100);
+    });
+    searchInput.addEventListener('focus', () => {
+      if ((searchInput.value || '').trim()) renderDropdown();
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        hideDropdown();
+        searchInput.blur();
+      }
+    });
+    dropdown.addEventListener('click', (e) => {
+      const playBtn = e.target.closest('[data-tsd-play]');
+      if (playBtn) {
+        hideDropdown();
+        playById(playBtn.dataset.tsdPlay);
+        return;
+      }
+      const ytBtn = e.target.closest('[data-tsd-yt]');
+      if (ytBtn) {
+        const query = (searchInput.value || '').trim();
+        hideDropdown();
+        if (typeof switchView === 'function') switchView('explore');
+        const exInput = $('#explore-input');
+        if (exInput && query) {
+          exInput.value = query;
+          $('#explore-submit-btn')?.click();
+        }
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (searchAnchor && !searchAnchor.contains(e.target)) hideDropdown();
+    });
+  }
+})();
 
 // Expose core player APIs to global window
 window.renderRecShelf = renderRecShelf;

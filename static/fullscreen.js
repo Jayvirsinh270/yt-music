@@ -27,6 +27,7 @@ const FS_MODES = [
   { id: 'galaxy', name: 'Cosmic Galaxy 3D', icon: 'ph-fill ph-planet' },
   { id: 'cyber', name: 'Cyberpunk Neon Wave', icon: 'ph-bold ph-activity' },
   { id: 'halo', name: 'Celestial Halo', icon: 'ph-bold ph-circle-dashed' },
+  { id: 'eclipse', name: 'Eclipse', icon: 'ph-bold ph-sun-horizon' },
   { id: 'vinyl', name: 'Vinyl Turntable', icon: 'ph-fill ph-vinyl-record' },
   { id: 'retro90s', name: '90s Retro', icon: 'ph-bold ph-cassette-tape' },
   { id: 'modern', name: 'Modern Glass Card', icon: 'ph-bold ph-square' },
@@ -103,7 +104,7 @@ function setupFsIdleTimer() {
   fsPlayer?.addEventListener('dblclick', (e) => {
     if (!fsPlayer.classList.contains('open')) return;
     // When unlocked, ignore double-clicks on buttons or editable controls so standard clicks aren't hijacked
-    if (!isFsHudLocked && e.target.closest('input, textarea, select, button, .fs-viz-card, .karaoke-line')) {
+    if (!isFsHudLocked && e.target.closest('input, textarea, select, button, .fs-viz-card, .karaoke-line, .eclipse-arc-item')) {
       return;
     }
     e.preventDefault();
@@ -166,6 +167,11 @@ function setFullscreenMode(modeId) {
   }
   if (modeId === 'cyber' && typeof initCyberEngine === 'function') {
     initCyberEngine();
+  }
+  if (modeId === 'eclipse') {
+    if (typeof window.startEclipseLoop === 'function') window.startEclipseLoop();
+  } else if (typeof window.stopEclipseLoop === 'function') {
+    window.stopEclipseLoop();
   }
   if (typeof startAudioVisualizer === 'function') {
     startAudioVisualizer();
@@ -427,9 +433,15 @@ function openFullscreenPlayer(triggerNative = true) {
   if (typeof resizeVisualizerCanvases === 'function') {
     setTimeout(resizeVisualizerCanvases, 60);
   }
+  if (currentFsMode === 'eclipse' && typeof window.startEclipseLoop === 'function') {
+    window.startEclipseLoop();
+  }
 }
 
 function closeFullscreenPlayer() {
+  if (typeof window.stopEclipseLoop === 'function') {
+    window.stopEclipseLoop();
+  }
   if (isFsHudLocked) {
     toggleFsHudLock(false);
   }
@@ -544,14 +556,32 @@ function updateFullscreenUI(track) {
 
   // Stage Mode (3D CD Jewel Case & Metadata)
   const stageArt = $('#stage-album-art');
+  const stageArtContainer = $('#stage-art-container');
   const stageLetter = $('#stage-art-letter');
   if (stageArt) {
+    const syncStageArtFit = () => {
+      if (!stageArtContainer) return;
+      const w = stageArt.naturalWidth || 0;
+      const h = stageArt.naturalHeight || 0;
+      const isLandscape = w > 0 && h > 0 && (w / h) > 1.22;
+      stageArtContainer.classList.toggle('is-landscape', isLandscape);
+      if (isLandscape && artworkUrl) {
+        const safeBg = artworkUrl.replace(/['"\\]/g, '\\$&');
+        stageArtContainer.style.setProperty('--jewel-blur-bg', `url("${safeBg}")`);
+      } else {
+        stageArtContainer.style.removeProperty('--jewel-blur-bg');
+      }
+    };
+    stageArt.onload = syncStageArtFit;
     if (hasArtwork) {
       stageArt.src = artworkUrl;
       stageArt.classList.remove('hidden');
       if (stageLetter) stageLetter.classList.add('hidden');
+      if (stageArt.complete) syncStageArtFit();
     } else {
       stageArt.classList.add('hidden');
+      stageArtContainer?.classList.remove('is-landscape');
+      stageArtContainer?.style.removeProperty('--jewel-blur-bg');
       if (stageLetter) {
         stageLetter.textContent = (track.title || '?').slice(0, 1).toUpperCase();
         stageLetter.classList.remove('hidden');
@@ -580,6 +610,60 @@ function updateFullscreenUI(track) {
   if (stageTitle) stageTitle.textContent = track.title || 'Unknown Title';
   const stageArtist = $('#stage-track-artist');
   if (stageArtist) stageArtist.textContent = track.artist || 'Unknown Artist';
+
+  // Honest, metadata-backed source & format badges (never invent lossless/hi-res specs)
+  const badgesRow = $('#stage-badges-row');
+  const winampMeta = $('#winamp-kbps');
+  const rawId = String(track.id || '');
+  const rawPath = String(track.file_path || track.path || track.filename || track.format || '');
+  const extMatch = rawPath.match(/\.([a-zA-Z0-9]{2,5})$/);
+  const ext = (track.ext || track.format || (extMatch ? extMatch[1] : '')).replace(/^\./, '').toUpperCase();
+  const isYouTube = rawId.startsWith('yt:') || track.source === 'youtube' || Boolean(track.video_id);
+  const isPodcast = rawId.startsWith('pod:') || track.media_type === 'podcast';
+  const losslessExts = new Set(['FLAC', 'WAV', 'ALAC', 'AIFF', 'APE', 'DSF', 'DFF']);
+  const badges = [];
+  let winampText = 'LOCAL AUDIO';
+
+  if (isYouTube) {
+    badges.push({ cls: 'bitdepth', icon: 'ph-fill ph-youtube-logo', text: 'YouTube Stream' });
+    if (track.cached) badges.push({ cls: 'studio', icon: 'ph-bold ph-hard-drive', text: 'Cached' });
+    winampText = track.cached ? 'YOUTUBE • CACHED STREAM' : 'YOUTUBE STREAM';
+  } else if (isPodcast) {
+    badges.push({ cls: 'bitdepth', icon: 'ph-fill ph-broadcast', text: 'Podcast RSS' });
+    winampText = 'PODCAST AUDIO STREAM';
+  } else if (ext && losslessExts.has(ext)) {
+    badges.push({ cls: 'lossless', icon: 'ph-fill ph-sparkle', text: `Lossless · ${ext}` });
+    winampText = `LOSSLESS • ${ext}`;
+  } else if (ext) {
+    badges.push({ cls: 'studio', icon: 'ph-bold ph-file-audio', text: `Local · ${ext}` });
+    winampText = `LOCAL • ${ext}`;
+  } else {
+    badges.push({ cls: 'studio', icon: 'ph-bold ph-music-note', text: 'Local Audio' });
+  }
+
+  const realBitrate = Number(track.bitrate);
+  const realSampleRate = Number(track.sample_rate);
+  const realBitDepth = Number(track.bit_depth);
+  if (Number.isFinite(realBitrate) && realBitrate > 0) {
+    const kbps = realBitrate > 10000 ? Math.round(realBitrate / 1000) : Math.round(realBitrate);
+    badges.push({ cls: 'bitdepth', icon: 'ph-bold ph-wave-sine', text: `${kbps} kbps` });
+    winampText = `${winampText} • ${kbps} KBPS`;
+  }
+  if (Number.isFinite(realSampleRate) && realSampleRate > 0) {
+    const khz = realSampleRate > 1000 ? +(realSampleRate / 1000).toFixed(1) : +realSampleRate.toFixed(1);
+    const spec = (Number.isFinite(realBitDepth) && realBitDepth > 0) ? `${realBitDepth}-bit / ${khz} kHz` : `${khz} kHz`;
+    badges.push({ cls: 'studio', icon: 'ph-bold ph-waveform', text: spec });
+    winampText = `${winampText} • ${spec.toUpperCase()}`;
+  }
+
+  if (badgesRow) {
+    badgesRow.innerHTML = badges
+      .map(b => `<span class="audiophile-badge ${b.cls}"><i class="${b.icon}"></i> ${escapeHtml(b.text)}</span>`)
+      .join('');
+  }
+  if (winampMeta) {
+    winampMeta.textContent = winampText;
+  }
 
   // 90s Walkman LCD Deck Sync
   const walkmanTrack = $('#walkman-track-no');
@@ -621,6 +705,11 @@ function updateFullscreenUI(track) {
   const auraCore = $('#fs-aura-core');
   if (auraCore) auraCore.style.background = bgStyle;
   document.querySelectorAll('.orb').forEach(orb => orb.style.background = bgStyle);
+
+  // Eclipse Mode artwork, album-color edge glow & queue wheel sync
+  if (typeof window.updateEclipseUI === 'function') {
+    window.updateEclipseUI(track);
+  }
   
   if (audio.paused) fsPlayer.classList.remove('playing');
   else fsPlayer.classList.add('playing');

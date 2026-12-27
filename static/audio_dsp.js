@@ -24,11 +24,13 @@ let currentBassBoost = 0;
 
 var audioCtx = window.audioCtx || null;
 var analyser = window.analyser || null;
+var hdAnalyser = window.hdAnalyser || null;
 let sourceA = null;
 let sourceB = null;
 let deckAGain = null;
 let deckBGain = null;
 var audioDataArray = window.audioDataArray || null;
+var hdAudioDataArray = window.hdAudioDataArray || null;
 let visualizerRaf = null;
 let compressorNode = null;
 let makeupGainNode = null;
@@ -60,9 +62,17 @@ function initAudioContext() {
     analyser.smoothingTimeConstant = 0.8;
     audioDataArray = new Uint8Array(analyser.frequencyBinCount);
 
+    // High-resolution parallel analyser for dense visualizers (e.g. Eclipse radial ring)
+    hdAnalyser = audioCtx.createAnalyser();
+    hdAnalyser.fftSize = 512; // 256 frequency buckets
+    hdAnalyser.smoothingTimeConstant = 0.72;
+    hdAudioDataArray = new Uint8Array(hdAnalyser.frequencyBinCount);
+
     window.audioCtx = audioCtx;
     window.analyser = analyser;
     window.audioDataArray = audioDataArray;
+    window.hdAnalyser = hdAnalyser;
+    window.hdAudioDataArray = hdAudioDataArray;
     window.initAudioContext = initAudioContext;
 
     if (!sourceA && _audioA) {
@@ -196,6 +206,7 @@ function initAudioContext() {
     lastNode = makeupGainNode;
 
     lastNode.connect(analyser);
+    lastNode.connect(hdAnalyser);
     analyser.connect(audioCtx.destination);
   } catch (e) {
     console.warn('Web Audio API setup error:', e);
@@ -1064,6 +1075,8 @@ renderEqualizerUI();
 // Expose Audio DSP APIs to window
 window.audioCtx = audioCtx;
 window.analyser = analyser;
+window.hdAnalyser = hdAnalyser;
+window.hdAudioDataArray = hdAudioDataArray;
 window.initAudioContext = initAudioContext;
 window.renderEqualizerUI = renderEqualizerUI;
 window.applyPreset = applyPreset;

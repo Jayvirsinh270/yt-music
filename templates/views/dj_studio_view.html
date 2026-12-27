@@ -72,7 +72,7 @@
               <div class="deck-pads-section">
                 <div class="pads-label-row">
                   <span>HOT CUES (1-4)</span>
-                  <span style="font-size:10px;opacity:0.7;">Shift+Click Clear</span>
+                  <span style="font-size:11px;opacity:0.7;">Shift+Click Clear</span>
                 </div>
                 <div class="hot-cues-grid">
                   <button class="cue-pad-btn" id="cue-a-1"><span>1</span><span class="cue-pad-time">EMPTY</span></button>
@@ -106,7 +106,7 @@
               <div class="mixer-channels-grid">
                 <!-- Channel A Strip -->
                 <div class="mixer-channel-strip">
-                  <span class="ch-badge" style="color:#00e5ff;">CH 1 (A)</span>
+                  <span class="ch-badge" style="color:var(--accent);">CH 1 (A)</span>
                   <!-- Trim -->
                   <div class="dj-knob-container">
                     <div class="dj-knob-dial" id="knob-trim-a"><div class="dj-knob-pointer"></div></div>
@@ -150,7 +150,7 @@
 
                 <!-- Channel B Strip -->
                 <div class="mixer-channel-strip">
-                  <span class="ch-badge" style="color:#ff007f;">CH 2 (B)</span>
+                  <span class="ch-badge" style="color:var(--text);">CH 2 (B)</span>
                   <!-- Trim -->
                   <div class="dj-knob-container">
                     <div class="dj-knob-dial dj-deck-b-knob" id="knob-trim-b"><div class="dj-knob-pointer"></div></div>
@@ -206,7 +206,7 @@
                 <input type="range" class="crossfader-slider" id="dj-crossfader" min="-1" max="1" step="0.02" value="0">
                 <div class="crossfader-labels-row">
                   <span class="cf-label-a">DECK A</span>
-                  <span style="color:#64748b;font-size:10px;">CENTER (X)</span>
+                  <span style="color:var(--text-muted);font-size:11px;">CENTER (X)</span>
                   <span class="cf-label-b">DECK B</span>
                 </div>
               </div>
@@ -230,7 +230,7 @@
                 <canvas class="deck-waveform-canvas" id="waveform-canvas-b"></canvas>
                 <div class="waveform-time-display">
                   <span id="time-b">0:00 / 0:00</span>
-                  <span class="waveform-bpm-tag" id="bpm-val-b" style="color:#f472b6;background:rgba(244,114,182,0.12);">124.0 BPM (0.0%)</span>
+                  <span class="waveform-bpm-tag" id="bpm-val-b" style="color:var(--text);background:rgba(255,255,255,0.1);">124.0 BPM (0.0%)</span>
                 </div>
               </div>
 
@@ -263,7 +263,7 @@
               <div class="deck-pads-section">
                 <div class="pads-label-row">
                   <span>HOT CUES (1-4)</span>
-                  <span style="font-size:10px;opacity:0.7;">Shift+Click Clear</span>
+                  <span style="font-size:11px;opacity:0.7;">Shift+Click Clear</span>
                 </div>
                 <div class="hot-cues-grid">
                   <button class="cue-pad-btn" id="cue-b-1"><span>1</span><span class="cue-pad-time">EMPTY</span></button>
@@ -317,27 +317,27 @@
               </div>
               <div class="sampler-pads-grid">
                 <button class="sample-pad-btn" data-sample="airhorn">
-                  <span class="sample-pad-icon">📢</span>
+                  <span class="sample-pad-icon"><i class="ph-fill ph-megaphone"></i></span>
                   <span>Airhorn</span>
                 </button>
                 <button class="sample-pad-btn" data-sample="laser">
-                  <span class="sample-pad-icon">🔫</span>
+                  <span class="sample-pad-icon"><i class="ph-fill ph-lightning"></i></span>
                   <span>Laser</span>
                 </button>
                 <button class="sample-pad-btn" data-sample="siren">
-                  <span class="sample-pad-icon">🚨</span>
+                  <span class="sample-pad-icon"><i class="ph-fill ph-siren"></i></span>
                   <span>Dub Siren</span>
                 </button>
                 <button class="sample-pad-btn" data-sample="drop">
-                  <span class="sample-pad-icon">💥</span>
+                  <span class="sample-pad-icon"><i class="ph-fill ph-waveform"></i></span>
                   <span>Sub Drop</span>
                 </button>
                 <button class="sample-pad-btn" data-sample="clap">
-                  <span class="sample-pad-icon">👏</span>
+                  <span class="sample-pad-icon"><i class="ph-fill ph-hands-clapping"></i></span>
                   <span>808 Clap</span>
                 </button>
                 <button class="sample-pad-btn" data-sample="scratch">
-                  <span class="sample-pad-icon">💿</span>
+                  <span class="sample-pad-icon"><i class="ph-fill ph-disc"></i></span>
                   <span>Scratch</span>
                 </button>
               </div>
@@ -349,7 +349,7 @@
         <div class="dj-modal-backdrop hidden" id="dj-track-modal">
           <div class="dj-modal-card">
             <div class="dj-modal-header">
-              <div class="dj-modal-title">Load Audio to <span id="dj-modal-deck-badge" style="color:#38bdf8;">Deck</span></div>
+              <div class="dj-modal-title">Load Audio to <span id="dj-modal-deck-badge" style="color:var(--accent);">Deck</span></div>
               <button class="dj-modal-close-btn" id="dj-modal-close"><i class="ph ph-x"></i></button>
             </div>
             <div class="dj-modal-search">

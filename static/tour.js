@@ -140,7 +140,7 @@
       title: 'Smart Auto-DJ & Player Controls',
       category: 'Playback',
       icon: 'ph-headphones',
-      target: '#autodj-quick-btn',
+      target: '#fx-launcher-btn',
       desc: 'Experience nightclub-grade seamless transitions between songs with <strong>Smart Auto-DJ</strong>! Linus matches tempos and blends songs with equal-power crossfading. Also includes playback speed adjustment, queue drawer, and Desktop Picture-in-Picture Mini Player.',
       tip: 'Press "D" on your keyboard anytime to toggle Smart Auto-DJ crossfading!'
     }

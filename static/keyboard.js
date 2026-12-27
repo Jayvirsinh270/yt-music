@@ -196,9 +196,9 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // 15. Quick Mode Direct Jump (1-5) when Fullscreen Player is open
+  // 15. Quick Mode Direct Jump (1-6) when Fullscreen Player is open
   if (typeof fsPlayer !== 'undefined' && fsPlayer && fsPlayer.classList.contains('open') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const quickModeMap = { '1': 'stage', '2': 'vinyl', '3': 'retro90s', '4': 'halo', '5': 'clean' };
+    const quickModeMap = { '1': 'stage', '2': 'vinyl', '3': 'retro90s', '4': 'halo', '5': 'eclipse', '6': 'clean' };
     if (quickModeMap[key]) {
       e.preventDefault();
       setFullscreenMode(quickModeMap[key]);

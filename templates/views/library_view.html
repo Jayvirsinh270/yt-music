@@ -1,4 +1,4 @@
-      <div id="library-view" class="view">
+      <div id="library-view" class="view" data-lib-tab="home">
         
 
         <!-- =====================================================
@@ -29,6 +29,19 @@
               <span>Refresh</span>
             </button>
           </div>
+        </div>
+
+        <!-- Clean Primary Workspace Switcher (Splits Discovery, Collection & Insights) -->
+        <div class="lib-subtabs-bar" role="tablist" aria-label="Home sections">
+          <button type="button" class="lib-subtab-btn active" data-lib-tab="home" role="tab" aria-selected="true">
+            <i class="ph-fill ph-sparkle"></i> <span>For You</span>
+          </button>
+          <button type="button" class="lib-subtab-btn" data-lib-tab="collection" role="tab" aria-selected="false">
+            <i class="ph-bold ph-music-notes-simple"></i> <span>My Library</span>
+          </button>
+          <button type="button" class="lib-subtab-btn" data-lib-tab="insights" role="tab" aria-selected="false">
+            <i class="ph-bold ph-chart-line-up"></i> <span>Insights</span>
+          </button>
         </div>
 
         <!-- =====================================================
@@ -201,10 +214,10 @@
                   <div class="vibe-radar-rings"></div>
 
                   <!-- Quadrant Labels -->
-                  <span class="vibe-quad-label q-top">⚡ ENERGETIC</span>
-                  <span class="vibe-quad-label q-bottom">☕ CHILL</span>
-                  <span class="vibe-quad-label q-left">🌧️ MELANCHOLIC</span>
-                  <span class="vibe-quad-label q-right">☀️ JOYFUL</span>
+                  <span class="vibe-quad-label q-top">ENERGETIC</span>
+                  <span class="vibe-quad-label q-bottom">CHILL</span>
+                  <span class="vibe-quad-label q-left">MELANCHOLIC</span>
+                  <span class="vibe-quad-label q-right">JOYFUL</span>
 
                   <!-- Draggable Glowing Puck -->
                   <div class="vibe-puck" id="vibe-puck" style="left:50%; top:50%;">
@@ -216,12 +229,12 @@
 
               <!-- Quick Presets Bar -->
               <div class="vibe-presets-bar">
-                <button class="vibe-preset-chip active" data-x="0.0" data-y="0.0" title="Balanced Center">🎯 Balanced</button>
-                <button class="vibe-preset-chip" data-x="-0.5" data-y="-0.6" title="Lo-Fi Cozy Chill">☕ Lo-Fi</button>
-                <button class="vibe-preset-chip" data-x="-0.4" data-y="0.8" title="High Voltage Rage">⚡ Voltage</button>
-                <button class="vibe-preset-chip" data-x="0.7" data-y="0.7" title="Sunburst Euphoric Pop">☀️ Sunburst</button>
-                <button class="vibe-preset-chip" data-x="-0.7" data-y="-0.7" title="Midnight Somber Rain">🌙 Midnight</button>
-                <button class="vibe-preset-chip" data-x="0.6" data-y="-0.6" title="Zen Serene Harmony">🌿 Zen</button>
+                <button class="vibe-preset-chip active" data-x="0.0" data-y="0.0" title="Balanced Center">Balanced</button>
+                <button class="vibe-preset-chip" data-x="-0.5" data-y="-0.6" title="Lo-Fi Cozy Chill">Lo-Fi</button>
+                <button class="vibe-preset-chip" data-x="-0.4" data-y="0.8" title="High Voltage Rage">Voltage</button>
+                <button class="vibe-preset-chip" data-x="0.7" data-y="0.7" title="Sunburst Euphoric Pop">Sunburst</button>
+                <button class="vibe-preset-chip" data-x="-0.7" data-y="-0.7" title="Midnight Somber Rain">Midnight</button>
+                <button class="vibe-preset-chip" data-x="0.6" data-y="-0.6" title="Zen Serene Harmony">Zen</button>
               </div>
 
               <!-- Action Controls -->
@@ -664,7 +677,8 @@
 
 
         <!-- Local Music Quick Access Bar -->
-        <div class="section-heading" style="margin-top:32px;">
+        <div class="lib-collection-section" id="lib-collection-section">
+        <div class="section-heading" style="margin-top:16px;">
           <div>
             <p class="eyebrow">SAVED MEDIA</p>
             <h2 id="view-title">Downloaded & Local Collection</h2>
@@ -683,5 +697,6 @@
           <h3>Quiet in here.</h3>
           <p>Import a folder or download media to start your collection.</p>
           <button class="btn-primary" id="empty-import"><i class="ph ph-folder-plus"></i> Import folder</button>
+        </div>
         </div>
       </div>

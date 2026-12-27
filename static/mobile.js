@@ -311,7 +311,7 @@
             <i class="ph-bold ph-download-simple"></i>
           </button>
           <button class="card-btn fav-btn ${state.favorites.has(track.id) ? 'text-red' : ''}" title="Favorite">
-            <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-heart"></i>
+            <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-star"></i>
           </button>
         </div>
       `;
@@ -338,7 +338,7 @@
         toggleFavorite(track);
         favBtn.classList.toggle('text-red', state.favorites.has(track.id));
         const icon = favBtn.querySelector('i');
-        icon.className = state.favorites.has(track.id) ? 'ph-fill ph-heart' : 'ph-bold ph-heart';
+        icon.className = state.favorites.has(track.id) ? 'ph-fill ph-star' : 'ph-bold ph-star';
         haptic(8);
       });
 
@@ -495,7 +495,7 @@
         </div>
         <span class="local-duration">${formatTime(track.duration)}</span>
         <button class="card-btn fav-btn ${state.favorites.has(track.id) ? 'text-red' : ''}">
-          <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-heart"></i>
+          <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-star"></i>
         </button>
       `;
 
@@ -511,7 +511,7 @@
         toggleFavorite(track);
         favBtn.classList.toggle('text-red', state.favorites.has(track.id));
         const icon = favBtn.querySelector('i');
-        icon.className = state.favorites.has(track.id) ? 'ph-fill ph-heart' : 'ph-bold ph-heart';
+        icon.className = state.favorites.has(track.id) ? 'ph-fill ph-star' : 'ph-bold ph-star';
         haptic(8);
       });
 
@@ -627,7 +627,7 @@
             </button>
           ` : ''}
           <button class="card-btn fav-btn ${state.favorites.has(track.id) ? 'text-red' : ''}">
-            <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-heart"></i>
+            <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-star"></i>
           </button>
         </div>
       `;
@@ -653,7 +653,7 @@
         toggleFavorite(track);
         favBtn.classList.toggle('text-red', state.favorites.has(track.id));
         const icon = favBtn.querySelector('i');
-        icon.className = state.favorites.has(track.id) ? 'ph-fill ph-heart' : 'ph-bold ph-heart';
+        icon.className = state.favorites.has(track.id) ? 'ph-fill ph-star' : 'ph-bold ph-star';
         haptic(8);
       });
 
@@ -948,7 +948,7 @@
     fullArt.src = state.currentTrack.thumbnail || '/static/icons/icon-512.png';
 
     const isFav = state.favorites.has(state.currentTrack.id);
-    fullFavIcon.className = isFav ? 'ph-fill ph-heart' : 'ph-bold ph-heart';
+    fullFavIcon.className = isFav ? 'ph-fill ph-star' : 'ph-bold ph-star';
     fullBtnFav.classList.toggle('favorited', isFav);
 
     const isYt = state.currentTrack.source === 'youtube';
@@ -1397,7 +1397,7 @@
     });
 
     if (favList.length === 0) {
-      list.innerHTML = `<div class="empty-state"><i class="ph ph-heart"></i><h3>No Favorites Yet</h3><p>Tap the heart icon on any YouTube or Local song to keep it here.</p></div>`;
+      list.innerHTML = `<div class="empty-state"><i class="ph ph-star"></i><h3>No Favorites Yet</h3><p>Tap the star icon on any YouTube or Local song to keep it here.</p></div>`;
       return;
     }
 
@@ -1434,7 +1434,7 @@
           <p class="local-subtitle">${escapeHtml(track.artist)} • ${track.source === 'youtube' ? 'YouTube' : 'Local'}</p>
         </div>
         <button class="card-btn fav-btn ${state.favorites.has(track.id) ? 'text-red' : ''}">
-          <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-heart"></i>
+          <i class="${state.favorites.has(track.id) ? 'ph-fill' : 'ph-bold'} ph-star"></i>
         </button>
       `;
 

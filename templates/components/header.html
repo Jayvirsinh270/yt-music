@@ -1,26 +1,30 @@
       <header class="topbar">
         <div class="topbar-left-group" style="display:flex;align-items:center;gap:10px;flex:1;max-width:440px;">
           <!-- Mobile Hamburger Toggle -->
-          <button class="round-action mobile-menu-btn" id="mobile-menu-btn" title="Menu"><i class="ph ph-list"></i></button>
+          <button class="round-action mobile-menu-btn" id="mobile-menu-btn" title="Menu" aria-label="Toggle navigation menu"><i class="ph ph-list"></i></button>
           
-          <div class="topbar-search" id="topbar-search-wrap">
-            <i class="ph ph-magnifying-glass" id="topbar-search-icon" title="Search Spotlight (Ctrl+K)"></i>
-            <input 
-              id="search" 
-              name="music_sanctuary_search_query"
-              type="text" 
-              value=""
-              placeholder="Search tracks, artists or Ctrl+K..." 
-              autocomplete="one-time-code" 
-              autocorrect="off" 
-              autocapitalize="off" 
-              spellcheck="false"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              data-bwignore="true"
-              data-form-type="other"
-            >
-            <kbd class="search-kbd-hint" id="search-kbd-shortcut" title="Open Spotlight Command Palette (Ctrl+K)">Ctrl + K</kbd>
+          <div class="topbar-search-anchor">
+            <div class="topbar-search" id="topbar-search-wrap">
+              <i class="ph ph-magnifying-glass" id="topbar-search-icon" title="Search Spotlight (Ctrl+K)"></i>
+              <input 
+                id="search" 
+                name="music_sanctuary_search_query"
+                type="text" 
+                value=""
+                placeholder="Search tracks, artists or Ctrl+K..." 
+                autocomplete="one-time-code" 
+                autocorrect="off" 
+                autocapitalize="off" 
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+                aria-label="Search tracks and artists"
+              >
+              <kbd class="search-kbd-hint" id="search-kbd-shortcut" title="Open Spotlight Command Palette (Ctrl+K)">Ctrl + K</kbd>
+            </div>
+            <div class="topbar-search-dropdown hidden" id="topbar-search-dropdown" role="listbox" aria-label="Instant search results"></div>
           </div>
         </div>
         
@@ -43,14 +47,9 @@
             <span id="wp-slideshow-quick-text">Wallpaper</span>
           </button>
 
-          <!-- Linus Connect (Devices & Remote Control) -->
-          <button class="round-action" id="connect-devices-btn" title="Linus Connect: Active Devices & Remote Control">
-            <i class="ph-bold ph-devices"></i>
-          </button>
-
           <!-- Vibe & Atmosphere Palette Switcher -->
           <div class="vibe-switcher-wrapper">
-            <button class="round-action" id="theme-button" title="Atmospheric Moods & Vibes">
+            <button class="round-action" id="theme-button" title="Atmospheric Moods & Vibes" aria-label="Choose atmospheric vibe">
               <i class="ph-fill ph-palette"></i>
             </button>
 
@@ -63,42 +62,42 @@
                 <button class="vibe-preset-card active" data-vibe="cozy">
                   <div class="vibe-swatch swatch-cozy"></div>
                   <div class="vibe-meta">
-                    <strong>☕ Lo-Fi Cozy</strong>
-                    <span>Amber Firelight & Honey</span>
+                    <strong>Lo-Fi Cozy</strong>
+                    <span>Amber Firelight &amp; Honey</span>
                   </div>
                 </button>
                 <button class="vibe-preset-card" data-vibe="ecstatic">
                   <div class="vibe-swatch swatch-ecstatic"></div>
                   <div class="vibe-meta">
-                    <strong>🌌 Cyber Ecstatic</strong>
-                    <span>Electric Neon & Aurora</span>
+                    <strong>Cyber Ecstatic</strong>
+                    <span>Electric Neon &amp; Aurora</span>
                   </div>
                 </button>
                 <button class="vibe-preset-card" data-vibe="sakura">
                   <div class="vibe-swatch swatch-sakura"></div>
                   <div class="vibe-meta">
-                    <strong>🌸 Sunset Sakura</strong>
-                    <span>Twilight Rose & Peach</span>
+                    <strong>Sunset Sakura</strong>
+                    <span>Twilight Rose &amp; Peach</span>
                   </div>
                 </button>
                 <button class="vibe-preset-card" data-vibe="emerald">
                   <div class="vibe-swatch swatch-emerald"></div>
                   <div class="vibe-meta">
-                    <strong>🌲 Emerald Forest</strong>
-                    <span>Deep Moss & Tranquility</span>
+                    <strong>Emerald Forest</strong>
+                    <span>Deep Moss &amp; Tranquility</span>
                   </div>
                 </button>
                 <button class="vibe-preset-card" data-vibe="ocean">
                   <div class="vibe-swatch swatch-ocean"></div>
                   <div class="vibe-meta">
-                    <strong>🌊 Midnight Ocean</strong>
+                    <strong>Midnight Ocean</strong>
                     <span>Bioluminescent Aqua</span>
                   </div>
                 </button>
                 <button class="vibe-preset-card" data-vibe="noir">
                   <div class="vibe-swatch swatch-noir"></div>
                   <div class="vibe-meta">
-                    <strong>🌑 Titanium Noir</strong>
+                    <strong>Titanium Noir</strong>
                     <span>Minimal Monochromatic</span>
                   </div>
                 </button>

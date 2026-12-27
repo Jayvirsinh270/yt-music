@@ -2881,42 +2881,34 @@ def get_because_you_listened_youtube(
     candidates = []
     seed_fuzzy = normalize_title_fuzzy(top_title) if top_title else ""
 
-    # Strategy 1: Official RD Radio mix if current video id is known
+    # Strategy 1: Official RD Radio mix if current video id is known (cached & throttled)
     if current_video_id:
         clean_vid = current_video_id.replace("yt:", "").strip()
-        rd_url = f"https://www.youtube.com/watch?v={clean_vid}&list=RD{clean_vid}"
         try:
-            import yt_dlp
-            ydl_opts = dl.get_youtube_base_opts()
-            ydl_opts.update({
-                "quiet": True,
-                "extract_flat": True,
-                "skip_download": True,
-                "playlist_items": f"1-{count + 15}",
-                "socket_timeout": 5,
-            })
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(rd_url, download=False)
-                entries = info.get("entries") or []
-                for e in entries:
-                    if not e:
-                        continue
-                    vid = e.get("id")
-                    if not vid:
-                        continue
-                    filtered = _filter_yt_results([e], seen_vids, seen_fuzzy, seed_fuzzy)
-                    if filtered:
-                        candidates.append(_build_yt_track(
-                            vid, e.get("title", ""), e.get("uploader") or e.get("channel") or top_artist,
-                            e.get("duration") or 0, f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
-                        ))
-                    if len(candidates) >= count:
-                        break
+            entries = dl.fetch_youtube_rd_entries(
+                clean_vid,
+                limit=count + 15,
+                timeout=5,
+            )
+            for e in entries:
+                if not e:
+                    continue
+                vid = e.get("id")
+                if not vid:
+                    continue
+                filtered = _filter_yt_results([e], seen_vids, seen_fuzzy, seed_fuzzy)
+                if filtered:
+                    candidates.append(_build_yt_track(
+                        vid, e.get("title", ""), e.get("uploader") or e.get("channel") or top_artist,
+                        e.get("duration") or 0, f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+                    ))
+                if len(candidates) >= count:
+                    break
         except Exception:
             pass
 
-    # Strategy 2: Multi-Vector Artist Search
-    if len(candidates) < count:
+    # Strategy 2: Multi-Vector Artist Search (skipped during active 429 cooldown)
+    if len(candidates) < count and not dl.is_youtube_rate_limited():
         queries = [
             f"{top_artist} songs official audio",
             f"songs like {top_title} by {top_artist}" if top_title else f"{top_artist} greatest hits",
@@ -3249,55 +3241,47 @@ def get_youtube_recommendation_batch(
             except Exception:
                 pass
 
-    # Strategy 1: Official Radio Mix (used in balanced, discovery, or comfort fallback)
+    # Strategy 1: Official Radio Mix (cached, throttled & 429-backed off)
     # In 'discovery' (Explore) mode, prioritize tracks from OTHER artists first so it stays fresh!
     if len(candidates) < count and clean_vid and consecutive_skips < 2:
-        rd_url = f"https://www.youtube.com/watch?v={clean_vid}&list=RD{clean_vid}"
         try:
-            import yt_dlp
-            ydl_opts = dl.get_youtube_base_opts()
-            ydl_opts.update({
-                "quiet": True,
-                "extract_flat": True,
-                "skip_download": True,
-                "playlist_items": f"1-{count + 20}",
-                "socket_timeout": 5,
-            })
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(rd_url, download=False)
-                entries = info.get("entries") or []
-                filtered = _filter_yt_results(entries, seen_vids, seen_fuzzy_titles, seed_fuzzy)
-                seed_art_low = (real_artist or "").strip().lower()
-                same_artist_rd = []
-                for item in filtered:
-                    vid = item.get("id")
-                    if not vid:
-                        continue
-                    uploader = item.get("uploader") or item.get("channel") or real_artist or "YouTube"
-                    t = _build_yt_track(
-                        vid, item.get("title", ""), uploader,
-                        item.get("duration") or 0,
-                        item.get("thumbnail") or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-                        genre or "Radio"
-                    )
-                    t["rec_reason"] = "🧭 Deep Discovery" if discovery_mode == "discovery" else "📻 Radio Mix"
-                    if discovery_mode == "discovery" and seed_art_low and seed_art_low in (t.get("artist") or "").lower():
-                        same_artist_rd.append(t)
-                    else:
-                        candidates.append(t)
+            entries = dl.fetch_youtube_rd_entries(
+                clean_vid,
+                limit=count + 20,
+                timeout=5,
+            )
+            filtered = _filter_yt_results(entries, seen_vids, seen_fuzzy_titles, seed_fuzzy)
+            seed_art_low = (real_artist or "").strip().lower()
+            same_artist_rd = []
+            for item in filtered:
+                vid = item.get("id")
+                if not vid:
+                    continue
+                uploader = item.get("uploader") or item.get("channel") or real_artist or "YouTube"
+                t = _build_yt_track(
+                    vid, item.get("title", ""), uploader,
+                    item.get("duration") or 0,
+                    item.get("thumbnail") or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                    genre or "Radio"
+                )
+                t["rec_reason"] = "🧭 Deep Discovery" if discovery_mode == "discovery" else "📻 Radio Mix"
+                if discovery_mode == "discovery" and seed_art_low and seed_art_low in (t.get("artist") or "").lower():
+                    same_artist_rd.append(t)
+                else:
+                    candidates.append(t)
+                if len(candidates) >= count:
+                    break
+            # Top up with same-artist RD tracks only if needed
+            if discovery_mode == "discovery" and len(candidates) < count and same_artist_rd:
+                for t in same_artist_rd[:max(1, count // 5)]:
+                    candidates.append(t)
                     if len(candidates) >= count:
                         break
-                # Top up with same-artist RD tracks only if needed
-                if discovery_mode == "discovery" and len(candidates) < count and same_artist_rd:
-                    for t in same_artist_rd[:max(1, count // 5)]:
-                        candidates.append(t)
-                        if len(candidates) >= count:
-                            break
         except Exception:
             pass
 
-    # Strategy 2: Multi-Vector Discovery (related artists + scene-matched queries in discovery mode)
-    if len(candidates) < count:
+    # Strategy 2: Multi-Vector Discovery (related artists + scene-matched queries, skipped during active 429 cooldown)
+    if len(candidates) < count and not dl.is_youtube_rate_limited():
         search_vectors = []
         if discovery_mode == "discovery":
             try:

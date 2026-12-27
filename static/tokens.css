@@ -1,0 +1,48 @@
+/* ============================================================
+   Linus Design Tokens & Accessibility Foundation (Shared)
+   Imported by BOTH Desktop (index.html) and Mobile (mobile.html)
+   ============================================================ */
+
+:root {
+  /* Canonical Brand Identity (Cozy Espresso & Warm Amber) */
+  --linus-bg: #0d0a08;
+  --linus-surface: #17120e;
+  --linus-surface-hover: #221a14;
+  --linus-surface-glass: rgba(23, 18, 14, 0.88);
+  --linus-text: #fdf6ec;
+  --linus-text-muted: #9e8d7c;
+  --linus-accent: #e5a95d;
+  --linus-accent-glow: rgba(229, 169, 93, 0.20);
+  --linus-border: rgba(229, 169, 93, 0.14);
+
+  /* Typography */
+  --linus-font-serif: 'Instrument Serif', Georgia, serif;
+  --linus-font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* 6-Step Semantic Z-Index Scale */
+  --z-base: 1;
+  --z-bar: 50;
+  --z-drawer: 105;
+  --z-popover: 220;
+  --z-modal: 1000;
+  --z-toast: 10000;
+
+  /* Accessible Type Floor */
+  --font-size-min: 11px;
+}
+
+/* Global Keyboard Focus Visibility (WCAG 2.4.7) */
+:where(button, a, input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--accent, var(--linus-accent));
+  outline-offset: 2px;
+}
+
+/* Respect Reduced Motion Preferences Globally */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

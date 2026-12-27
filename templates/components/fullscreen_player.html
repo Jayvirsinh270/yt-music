@@ -41,20 +41,29 @@
           <i class="ph-bold ph-circle-dashed"></i>
           <span>Halo</span>
         </button>
-        <button type="button" class="mode-bar-pill" data-mode="clean" role="tab" aria-selected="false" title="Clean Wallpaper Canvas (5)">
+        <button type="button" class="mode-bar-pill" data-mode="eclipse" role="tab" aria-selected="false" title="Eclipse: Album-Color Edge Glow, Radial Ring & Kinetic Lyrics (5)">
+          <i class="ph-bold ph-sun-horizon"></i>
+          <span>Eclipse</span>
+        </button>
+        <button type="button" class="mode-bar-pill" data-mode="clean" role="tab" aria-selected="false" title="Clean Wallpaper Canvas (6)">
           <i class="ph-bold ph-image"></i>
           <span>Clean</span>
         </button>
       </nav>
 
       <div class="fs-action-cluster">
-        <button class="round-action fs-btn" id="mode-capsule-trigger" title="Visualizer Studio Hub (All Modes)"><i class="ph-bold ph-squares-four"></i></button>
-        <button class="round-action fs-btn" id="fs-lock-hud-btn" title="Lock Immersive HUD (Double-click screen or Ctrl+Shift+Y to Lock/Unlock)"><i class="ph-bold ph-lock-key-open"></i></button>
-        <button class="round-action fs-btn" id="fs-native-fullscreen-btn" title="True Fullscreen (Hide Browser Tabs & Address Bar for Full Artwork)"><i class="ph-bold ph-corners-out"></i></button>
-        <button class="round-action fs-btn" id="fs-karaoke-btn" title="Karaoke Mode (Real-Time Vocal Remover DSP)"><i class="ph-bold ph-microphone-slash"></i></button>
-        <button class="round-action fs-btn" id="fs-studio-btn" title="Full Screen Customizer & Visual Atmosphere" style="color:var(--accent,#e5a95d);"><i class="ph-fill ph-paint-brush"></i></button>
-        <button class="round-action fs-btn" id="fs-pip-btn" title="Floating Mini Player"><i class="ph ph-picture-in-picture"></i></button>
-        <button class="round-action fs-btn" id="fs-eq-btn" title="Equalizer & 8D Audio"><i class="ph ph-sliders"></i></button>
+        <button class="round-action fs-btn" id="fs-studio-btn" title="Full Screen Customizer & Visual Atmosphere" aria-label="Customize fullscreen" style="color:var(--accent,#e5a95d);"><i class="ph-fill ph-paint-brush"></i></button>
+        <button class="round-action fs-btn" id="fs-eq-btn" title="Equalizer & 8D Audio" aria-label="Equalizer"><i class="ph ph-sliders"></i></button>
+        <div class="fs-more-wrap">
+          <button class="round-action fs-btn" id="fs-more-btn" title="More fullscreen controls" aria-label="More fullscreen controls"><i class="ph-bold ph-dots-three"></i></button>
+          <div class="compact-action-popover fs-more-popover" id="fs-more-popover">
+            <button class="compact-popover-item" id="mode-capsule-trigger" title="Visualizer Studio Hub (All Modes)"><i class="ph-bold ph-squares-four"></i><span>All Visualizers</span></button>
+            <button class="compact-popover-item" id="fs-karaoke-btn" title="Karaoke Mode (Real-Time Vocal Remover DSP)"><i class="ph-bold ph-microphone-slash"></i><span>Karaoke Mode</span></button>
+            <button class="compact-popover-item" id="fs-lock-hud-btn" title="Lock Immersive HUD (Ctrl+Shift+Y)"><i class="ph-bold ph-lock-key-open"></i><span>Lock HUD</span></button>
+            <button class="compact-popover-item" id="fs-native-fullscreen-btn" title="True Fullscreen (Hide Browser Tabs)"><i class="ph-bold ph-corners-out"></i><span>Monitor Fullscreen</span></button>
+            <button class="compact-popover-item" id="fs-pip-btn" title="Floating Mini Player"><i class="ph ph-picture-in-picture"></i><span>Mini Player (PiP)</span></button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -96,6 +105,13 @@
           <div class="fs-viz-card-meta">
             <strong>Celestial Halo</strong>
             <span>Orbital translucent audio particle halo</span>
+          </div>
+        </div>
+        <div class="fs-viz-card" data-mode="eclipse">
+          <div class="fs-viz-card-icon"><i class="ph-bold ph-sun-horizon"></i></div>
+          <div class="fs-viz-card-meta">
+            <strong>Eclipse</strong>
+            <span>Album-color edge glow, radial ring &amp; bold live lyrics</span>
           </div>
         </div>
         <div class="fs-viz-card" data-mode="modern">
@@ -179,11 +195,7 @@
             </div>
 
             <div class="stage-meta-card">
-              <div class="stage-badges-row">
-                <span class="audiophile-badge lossless"><i class="ph-fill ph-sparkle"></i> Hi-Res Lossless</span>
-                <span class="audiophile-badge bitdepth"><i class="ph-bold ph-wave-sine"></i> 24-Bit / 192 kHz</span>
-                <span class="audiophile-badge studio">Direct Studio Master</span>
-              </div>
+              <div class="stage-badges-row" id="stage-badges-row"></div>
               <h2 class="stage-track-title" id="stage-track-title">Song Title</h2>
               <h3 class="stage-track-artist" id="stage-track-artist">Artist Name</h3>
             </div>
@@ -275,7 +287,7 @@
                 <div class="winamp-title-cluster">
                   <i class="ph-bold ph-lightning" style="color:#00ff41;"></i>
                   <span class="winamp-title-txt">WINAMP 2.9 AUDIO ENGINE</span>
-                  <span class="winamp-meta-kbps" id="winamp-kbps">320 KBPS • 44.1 KHZ STEREO</span>
+                  <span class="winamp-meta-kbps" id="winamp-kbps">AUDIO STREAM</span>
                 </div>
                 <div class="winamp-mode-toggle">
                   <button type="button" id="winamp-mode-spec" class="winamp-chip active" title="16-Band LED Spectrum with Gravity Peak Drop">SPECTRUM</button>
@@ -398,6 +410,48 @@
 
       <!-- Mode: CLEAN (Pure Uncluttered Wallpaper Canvas) -->
       <div class="fs-visual-mode" id="mode-clean"></div>
+
+      <!-- Mode: ECLIPSE (Album-Color Edge Glow + Radial Ring + Kinetic Lyrics + Curved Queue Wheel) -->
+      <div class="fs-visual-mode" id="mode-eclipse">
+        <!-- Full-viewport audio-reactive album-colored edge glow & left lyrics scrim -->
+        <div class="eclipse-edge-glow" id="eclipse-edge-glow" aria-hidden="true"></div>
+        <div class="eclipse-lyrics-scrim" aria-hidden="true"></div>
+
+        <!-- Left Zone: Bold Uppercase Progressive Synced Lyrics -->
+        <div class="eclipse-lyrics-zone" id="eclipse-lyrics-zone">
+          <div class="eclipse-lyrics-display" id="eclipse-lyrics-display" aria-live="polite" aria-atomic="true"></div>
+          <div class="eclipse-track-meta" id="eclipse-track-meta">
+            <span class="eclipse-meta-title" id="eclipse-meta-title">Song Title</span>
+            <span class="eclipse-meta-sep" aria-hidden="true">·</span>
+            <span class="eclipse-meta-artist" id="eclipse-meta-artist">Artist Name</span>
+          </div>
+        </div>
+
+        <!-- Center Zone: Circular Album Art + Dense Luminous Radial Spectrum Ring -->
+        <div class="eclipse-center-stage" id="eclipse-center-stage">
+          <canvas id="eclipse-ring-canvas" class="eclipse-ring-canvas" aria-hidden="true"></canvas>
+          <button type="button" class="eclipse-art-wrap" id="eclipse-art-wrap" title="Play / Pause (Space)" aria-label="Toggle playback">
+            <div class="eclipse-art-glow" id="eclipse-art-glow" aria-hidden="true"></div>
+            <img id="eclipse-album-art" class="eclipse-album-art hidden" alt="Album artwork" referrerpolicy="no-referrer" />
+            <span id="eclipse-album-letter" class="eclipse-album-letter">♪</span>
+            <span class="eclipse-art-play-hint" aria-hidden="true"><i class="ph-fill ph-play"></i></span>
+          </button>
+        </div>
+
+        <!-- Bottom-Left Zone: Spinning Concentric Disc & Curved Upcoming Queue Wheel -->
+        <div class="eclipse-queue-wheel" id="eclipse-queue-wheel" aria-label="Upcoming queue">
+          <button type="button" class="eclipse-wheel-hub" id="eclipse-wheel-hub" title="Current Track — Click to toggle Play/Pause" aria-label="Current track disc">
+            <span class="eclipse-wheel-ring eclipse-wheel-ring-1" aria-hidden="true"></span>
+            <span class="eclipse-wheel-ring eclipse-wheel-ring-2" aria-hidden="true"></span>
+            <span class="eclipse-wheel-ring eclipse-wheel-ring-3" aria-hidden="true"></span>
+            <span class="eclipse-wheel-core">
+              <img id="eclipse-wheel-art" class="eclipse-wheel-art hidden" alt="" referrerpolicy="no-referrer" />
+              <span id="eclipse-wheel-letter" class="eclipse-wheel-letter">♪</span>
+            </span>
+          </button>
+          <div class="eclipse-wheel-arc" id="eclipse-wheel-arc" role="list" aria-label="Up next"></div>
+        </div>
+      </div>
     </main>
     
     <!-- Unified Floating Glass Island Dock -->

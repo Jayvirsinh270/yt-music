@@ -14,7 +14,7 @@ def api_get_podcasts():
     try:
         podcasts = pod_svc.get_subscribed_podcasts()
         return jsonify({"status": "success", "count": len(podcasts), "podcasts": podcasts})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON error
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
@@ -29,7 +29,7 @@ def api_podcast_subscribe():
     try:
         podcast = pod_svc.subscribe_podcast(url)
         return jsonify({"status": "success", "podcast": podcast})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON error
         return jsonify({"status": "error", "message": f"Could not parse feed: {e}"}), 400
 
 
@@ -41,7 +41,7 @@ def api_get_podcast_details(podcast_id):
         if not pod:
             return jsonify({"status": "error", "message": "Podcast not found."}), 404
         return jsonify({"status": "success", "podcast": pod})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON error
         return jsonify({"status": "error", "error": str(e)}), 500
 
 

@@ -13,7 +13,7 @@ def get_smart_playlists_route():
     try:
         playlists = smart_playlists.get_all_smart_playlists()
         return jsonify({"status": "success", "playlists": playlists})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
@@ -28,5 +28,5 @@ def get_smart_playlist_tracks_route(playlist_id):
             "count": len(tracks),
             "tracks": tracks,
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500

@@ -125,8 +125,9 @@ def test_podcast_rejects_doctype_beyond_first_8kb():
     fake_resp.iter_content.return_value = [padded_xml]
     fake_resp.raise_for_status.return_value = None
 
-    with patch("podcast_service._validate_feed_url"), patch(
-        "podcast_service.requests.get", return_value=fake_resp
+    with (
+        patch("podcast_service._validate_feed_url"),
+        patch("podcast_service.requests.get", return_value=fake_resp),
+        pytest.raises(ValueError, match="DOCTYPE"),
     ):
-        with pytest.raises(ValueError, match="DOCTYPE"):
-            podcast_service.parse_feed("https://example.com/feed.xml")
+        podcast_service.parse_feed("https://example.com/feed.xml")

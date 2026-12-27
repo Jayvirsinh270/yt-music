@@ -1,8 +1,8 @@
 """End-to-end HTML integrity, static asset, Service Worker, and Blueprint smoke tests."""
 
+import re
 from collections import Counter
 from pathlib import Path
-import re
 
 import pytest
 
@@ -30,8 +30,8 @@ def test_no_duplicate_dom_ids_and_all_static_assets_exist(client, route):
     missing = [r for r in refs if not (ROOT / r.lstrip("/")).is_file()]
     assert not missing, f"Missing static assets referenced in {route}: {missing}"
 
-    cleaned = re.sub(r"<!--.*?-->", "", html, flags=re.S)
-    cleaned = re.sub(r"<script\b[^>]*>.*?</script>", "", cleaned, flags=re.S | re.I)
+    cleaned = re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
+    cleaned = re.sub(r"<script\b[^>]*>.*?</script>", "", cleaned, flags=re.DOTALL | re.IGNORECASE)
     ids = re.findall(r'\bid="([^"]+)"', cleaned)
     dups = {k: v for k, v in Counter(ids).items() if v > 1}
     assert not dups, f"Duplicate DOM IDs on {route}: {dups}"
@@ -42,7 +42,7 @@ def test_service_worker_shell_urls_all_exist_and_cover_desktop_assets(client):
     assert sw_res.status_code == 200
     sw_text = sw_res.get_data(as_text=True)
 
-    block_match = re.search(r"const\s+SHELL_URLS\s*=\s*\[(.*?)\];", sw_text, flags=re.S)
+    block_match = re.search(r"const\s+SHELL_URLS\s*=\s*\[(.*?)\];", sw_text, flags=re.DOTALL)
     assert block_match, "SHELL_URLS array not found in sw.js"
     shell_urls = re.findall(r"'(/static/[^']+)'", block_match.group(1))
     assert len(shell_urls) >= 30

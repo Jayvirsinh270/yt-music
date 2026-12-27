@@ -25,7 +25,7 @@ def api_vibe_tracks():
             "quadrant": quadrant,
             "tracks": tracks,
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
@@ -47,7 +47,7 @@ def api_vibe_sort_queue():
             "quadrant": quadrant,
             "tracks": sorted_tracks,
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
@@ -66,5 +66,5 @@ def api_track_bpm():
             "artist": artist,
             "genre": genre,
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500

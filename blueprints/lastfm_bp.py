@@ -22,7 +22,7 @@ def lastfm_status():
         username = db.get_app_state("lastfm_username") or ""
         status["connected"] = bool(session_key)
         status["username"] = username
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — degrade gracefully when DB state is unavailable
         logger.debug("Failed to read Last.fm session state: %s", exc)
         status["connected"] = False
         status["username"] = ""
@@ -48,7 +48,7 @@ def lastfm_connect():
     try:
         db.set_app_state("lastfm_session_key", result["session_key"])
         db.set_app_state("lastfm_username", result.get("username", ""))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"error": f"Could not save session: {exc}"}), 500
     return jsonify({"success": True, "username": result.get("username", "")})
 
@@ -59,7 +59,7 @@ def lastfm_disconnect():
     try:
         db.set_app_state("lastfm_session_key", "")
         db.set_app_state("lastfm_username", "")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — best-effort session clear
         logger.warning("Failed to clear Last.fm session: %s", exc)
     return jsonify({"success": True})
 

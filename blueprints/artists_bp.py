@@ -13,7 +13,7 @@ def api_get_artists():
     try:
         artists = artist_svc.get_all_artists()
         return jsonify({"status": "success", "count": len(artists), "artists": artists})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
@@ -25,7 +25,7 @@ def api_get_artist_profile(artist_name):
         if not profile:
             return jsonify({"status": "error", "message": "Artist not found"}), 404
         return jsonify({"status": "success", "artist": profile})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
@@ -35,7 +35,7 @@ def api_get_albums():
     try:
         albums = artist_svc.get_all_albums()
         return jsonify({"status": "success", "count": len(albums), "albums": albums})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
@@ -47,5 +47,5 @@ def api_get_album_details(album_name):
         if not album:
             return jsonify({"status": "error", "message": "Album not found"}), 404
         return jsonify({"status": "success", "album": album})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500

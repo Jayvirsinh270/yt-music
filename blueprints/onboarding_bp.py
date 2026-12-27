@@ -24,7 +24,7 @@ def api_onboarding_status():
             "skipped": profile.get("skipped", False),
             "seed_artists": profile.get("seed_artists", []),
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({
             "status": "error",
             "needs_onboarding": False,
@@ -41,7 +41,7 @@ def api_onboarding_artists():
     try:
         data = taste_seeds.list_onboarding_artists(query=query, category=category)
         return jsonify({"status": "success", **data})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "categories": ["All"], "artists": [], "error": str(e)}), 500
 
 
@@ -53,7 +53,7 @@ def api_onboarding_artist_search():
         import artist_profiler
         results = artist_profiler.search_live_artists(query=query, limit=8)
         return jsonify({"status": "success", "artists": results})
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "artists": [], "error": str(e)}), 500
 
 
@@ -90,7 +90,7 @@ def api_onboarding_save_seeds():
                     local_tracks=local_tracks,
                     force_refresh=True,
                 )
-            except Exception as warm_err:
+            except Exception as warm_err:  # noqa: BLE001 — non-fatal background warm-up
                 logger.warning("Frequency warm-up skipped/failed: %s", warm_err)
         return jsonify({
             "status": "success",
@@ -98,5 +98,5 @@ def api_onboarding_save_seeds():
             "warmed_count": warmed_count,
             "profile": profile,
         })
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — HTTP boundary returns JSON 500
         return jsonify({"status": "error", "error": str(e)}), 500

@@ -116,3 +116,6 @@ ffmpeg*/
 bin/
 data/
 *.csv
+
+# ─── User-Uploaded Wallpapers ────────────────────────────────────────────────
+static/wallpapers/custom_wallpaper.*

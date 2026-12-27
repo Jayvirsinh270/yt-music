@@ -36,6 +36,10 @@
   let smoothBass = 0;
   let smoothEnergy = 0;
   let idlePhase = 0;
+  let lastCssWriteTs = 0;
+  let lastWrittenBass = -1;
+  let lastWrittenEnergy = -1;
+  let lastWrittenRgb = '';
 
   // Lyrics DOM state
   let lastLyricKey = '';
@@ -45,6 +49,7 @@
   let lyricWordEls = [];
 
   // Queue wheel diff key
+  let lastQueueCheckTs = 0;
   let lastQueueKey = '';
   let lastTrackId = '';
 
@@ -153,7 +158,7 @@
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const size = Math.max(240, Math.round(rect.width || Math.min(window.innerHeight * 0.58, window.innerWidth * 0.44, 600)));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, document.documentElement.classList.contains('perf-lite') ? 1 : 2);
     const targetPx = Math.round(size * dpr);
     if (canvas.width !== targetPx || canvas.height !== targetPx || canvasLogicalSize !== size) {
       canvas.width = targetPx;
@@ -253,6 +258,7 @@
 
     updateEclipsePalette(track, artworkUrl);
     renderQueueWheel();
+    updateEclipseLyrics();
     syncPlayHintIcon();
   }
 
@@ -506,7 +512,7 @@
     ctx.translate(cx, cy);
     ctx.lineCap = 'round';
 
-    // Outer bloom stroke pass
+    // Outer bloom stroke pass (layered alpha strokes — identical warm glow without expensive shadowBlur)
     ctx.beginPath();
     for (let i = 0; i < BAR_COUNT; i++) {
       const level = barLevels[i];
@@ -517,24 +523,14 @@
       ctx.moveTo(cos * baseRadius, sin * baseRadius);
       ctx.lineTo(cos * (baseRadius + len), sin * (baseRadius + len));
     }
+    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.18 + energy * 0.16).toFixed(3)})`;
+    ctx.lineWidth = barWidth * 3.8;
+    ctx.stroke();
     ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.42 + energy * 0.34).toFixed(3)})`;
-    ctx.lineWidth = barWidth * 2.15;
-    ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.85)`;
-    ctx.shadowBlur = 10 + bass * 10;
+    ctx.lineWidth = barWidth * 2.1;
     ctx.stroke();
 
     // Crisp cream-white core bars pass
-    ctx.beginPath();
-    for (let i = 0; i < BAR_COUNT; i++) {
-      const level = barLevels[i];
-      const len = Math.max(4, level * maxBarLen);
-      const angle = startAngleOffset + i * step;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      ctx.moveTo(cos * baseRadius, sin * baseRadius);
-      ctx.lineTo(cos * (baseRadius + len), sin * (baseRadius + len));
-    }
-    ctx.shadowBlur = 0;
     ctx.strokeStyle = `rgba(255, 250, 238, ${(isPlaying ? 0.84 + energy * 0.16 : 0.45).toFixed(3)})`;
     ctx.lineWidth = barWidth;
     ctx.stroke();
@@ -588,17 +584,39 @@
     smoothBass += (rawBass - smoothBass) * (rawBass > smoothBass ? 0.36 : 0.12);
     smoothEnergy += (rawEnergy - smoothEnergy) * (rawEnergy > smoothEnergy ? 0.24 : 0.08);
 
-    // Push CSS custom properties so album-color edge glow & disc pulse react cleanly
-    if (fsPlayer) {
-      fsPlayer.style.setProperty('--eclipse-rgb', `${Math.round(currentRgb[0])}, ${Math.round(currentRgb[1])}, ${Math.round(currentRgb[2])}`);
-      fsPlayer.style.setProperty('--eclipse-rgb-2', `${Math.round(currentRgb2[0])}, ${Math.round(currentRgb2[1])}, ${Math.round(currentRgb2[2])}`);
-      fsPlayer.style.setProperty('--eclipse-bass', smoothBass.toFixed(3));
-      fsPlayer.style.setProperty('--eclipse-energy', smoothEnergy.toFixed(3));
+    // Throttle CSS custom property writes (~25fps) & skip unchanged values to reduce style recalculation
+    const nowTs = performance.now();
+    if (fsPlayer && nowTs - lastCssWriteTs >= 38) {
+      const rgbStr = `${Math.round(currentRgb[0])}, ${Math.round(currentRgb[1])}, ${Math.round(currentRgb[2])}`;
+      const bassChanged = Math.abs(smoothBass - lastWrittenBass) >= 0.008;
+      const energyChanged = Math.abs(smoothEnergy - lastWrittenEnergy) >= 0.008;
+      const rgbChanged = rgbStr !== lastWrittenRgb;
+      if (bassChanged || energyChanged || rgbChanged) {
+        lastCssWriteTs = nowTs;
+        if (rgbChanged) {
+          lastWrittenRgb = rgbStr;
+          fsPlayer.style.setProperty('--eclipse-rgb', rgbStr);
+          fsPlayer.style.setProperty('--eclipse-rgb-2', `${Math.round(currentRgb2[0])}, ${Math.round(currentRgb2[1])}, ${Math.round(currentRgb2[2])}`);
+        }
+        if (bassChanged) {
+          lastWrittenBass = smoothBass;
+          fsPlayer.style.setProperty('--eclipse-bass', smoothBass.toFixed(3));
+        }
+        if (energyChanged) {
+          lastWrittenEnergy = smoothEnergy;
+          fsPlayer.style.setProperty('--eclipse-energy', smoothEnergy.toFixed(3));
+        }
+      }
     }
 
     renderRadialRing(smoothBass, smoothEnergy, isPlaying ? dataArr : null, isPlaying);
-    updateEclipseLyrics();
-    renderQueueWheel();
+    if (isPlaying) {
+      updateEclipseLyrics();
+    }
+    if (nowTs - lastQueueCheckTs >= 1200) {
+      lastQueueCheckTs = nowTs;
+      renderQueueWheel();
+    }
   }
 
   function startEclipseLoop() {

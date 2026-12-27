@@ -448,8 +448,30 @@ function syncStudioUI() {
   }
 }
 
+function mountSlideshowUIInFullscreen() {
+  const mount = $('#fs-slideshow-mount');
+  const dropzone = $('#wp-folder-dropzone');
+  const deck = $('#slideshow-controls-deck');
+  if (!mount || !dropzone || !deck) return;
+  if (dropzone.parentElement !== mount) mount.appendChild(dropzone);
+  if (deck.parentElement !== mount) mount.appendChild(deck);
+  if (typeof renderFolderThumbnails === 'function') renderFolderThumbnails();
+  if (typeof updateFolderUIStatus === 'function') updateFolderUIStatus();
+}
+
+function restoreSlideshowUIToDashboard() {
+  const home = $('#subfolder-slideshow');
+  const dropzone = $('#wp-folder-dropzone');
+  const deck = $('#slideshow-controls-deck');
+  if (!home || !dropzone || !deck) return;
+  if (dropzone.parentElement !== home) home.appendChild(dropzone);
+  if (deck.parentElement !== home) home.appendChild(deck);
+  if (typeof updateFolderUIStatus === 'function') updateFolderUIStatus();
+}
+
 // Studio Modal Triggers
 function openStudioCustomizer() {
+  restoreSlideshowUIToDashboard();
   try {
     syncStudioUI();
   } catch (err) {
@@ -542,6 +564,7 @@ document.querySelectorAll('.subfolder-pill-btn:not(.fs-subfolder-pill-btn)').for
     document.querySelectorAll('.subfolder-pill-btn:not(.fs-subfolder-pill-btn)').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.subfolder-view:not(.fs-subfolder-view)').forEach(v => v.classList.add('hidden'));
     btn.classList.add('active');
+    if (btn.dataset.subfolder === 'slideshow') restoreSlideshowUIToDashboard();
     $(`#subfolder-${btn.dataset.subfolder}`)?.classList.remove('hidden');
   });
 });
@@ -552,6 +575,7 @@ document.querySelectorAll('.fs-subfolder-pill-btn').forEach(btn => {
     document.querySelectorAll('.fs-subfolder-pill-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.fs-subfolder-view').forEach(v => v.classList.add('hidden'));
     btn.classList.add('active');
+    if (btn.dataset.fssubfolder === 'slideshow') mountSlideshowUIInFullscreen();
     $(`#fs-subfolder-${btn.dataset.fssubfolder}`)?.classList.remove('hidden');
   });
 });
@@ -1282,6 +1306,7 @@ function syncFullscreenStudioUI() {
 }
 
 function openFullscreenStudioCustomizer() {
+  mountSlideshowUIInFullscreen();
   try {
     syncFullscreenStudioUI();
   } catch (err) {
@@ -1308,6 +1333,9 @@ $('#fs-studio-btn')?.addEventListener('click', (e) => {
 });
 
 $('#fs-theme-studio-close')?.addEventListener('click', () => $('#fs-theme-studio-sheet')?.close());
+$('#fs-theme-studio-sheet')?.addEventListener('close', () => {
+  restoreSlideshowUIToDashboard();
+});
 $('#fs-studio-done-btn')?.addEventListener('click', () => {
   $('#fs-theme-studio-sheet')?.close();
   notify('✨ Full Screen atmosphere applied!');
@@ -1922,6 +1950,13 @@ async function ingestWallpaperFiles(files, folderName = 'Wallpapers', isAppend =
   userTheme.wallpaperType = 'folder-slideshow';
   applyUserTheme(userTheme);
 
+  // Immediately activate in Fullscreen too when editing from Fullscreen Studio or matching main
+  const fsSheetOpen = Boolean($('#fs-theme-studio-sheet')?.open);
+  if (fsSheetOpen || fsTheme.wallpaperType === 'match-main' || fsTheme.wallpaperType === 'folder-slideshow') {
+    fsTheme.wallpaperType = 'folder-slideshow';
+    applyFullscreenTheme(fsTheme);
+  }
+
   renderFolderThumbnails();
   updateFolderUIStatus();
   applyFolderSlide(startIndex, false);
@@ -2147,8 +2182,13 @@ function renderFolderThumbnails() {
       if (e.target.closest('.thumb-delete-btn')) return;
       const idx = parseInt(card.dataset.idx, 10);
       if (!isNaN(idx)) {
+        if ($('#fs-theme-studio-sheet')?.open && fsTheme.wallpaperType !== 'folder-slideshow') {
+          fsTheme.wallpaperType = 'folder-slideshow';
+          applyFullscreenTheme(fsTheme);
+        }
         applyFolderSlide(idx, true);
         scheduleNextFolderSlide();
+        updateFolderUIStatus();
         notify(`🖼️ Wallpaper: ${folderWallpaperItems[idx]?.name || ''}`);
       }
     });
@@ -2201,6 +2241,12 @@ function updateFolderUIStatus(nameOverride) {
 
   const activeBadge = $('#slideshow-active-badge');
   if (activeBadge) activeBadge.style.display = (isLoaded && isWpTypeActive) ? 'inline-flex' : 'none';
+
+  const fsActiveBadge = $('#fs-slideshow-active-badge');
+  const fsActivateBtn = $('#fs-btn-activate-slideshow');
+  const isFsSlideshowActive = isLoaded && (fsTheme.wallpaperType === 'folder-slideshow' || (fsTheme.wallpaperType === 'match-main' && isWpTypeActive));
+  if (fsActiveBadge) fsActiveBadge.style.display = isFsSlideshowActive ? 'inline-flex' : 'none';
+  if (fsActivateBtn) fsActivateBtn.classList.toggle('hidden', isFsSlideshowActive);
 
   const quickStatus = $('#quick-folder-status-text');
   if (quickStatus) {
@@ -2349,26 +2395,18 @@ function setupFolderSlideshowEventListeners() {
     if (!folderWallpaperItems.length) selectWallpaperFolder();
   });
 
-  // Fullscreen studio triggers
+  // Fullscreen studio triggers — keep everything directly editable inside Fullscreen Studio
   $('#fs-btn-activate-slideshow')?.addEventListener('click', () => {
     if (folderWallpaperItems.length > 0) {
       userTheme.wallpaperType = 'folder-slideshow';
       applyUserTheme(userTheme);
       fsTheme.wallpaperType = 'folder-slideshow';
       applyFullscreenTheme(fsTheme);
+      updateFolderUIStatus();
       notify('📁 Folder Slideshow activated in Fullscreen!');
     } else {
-      $('#fs-theme-studio-sheet')?.close();
-      $('#theme-studio-sheet')?.showModal();
-      $('#pill-subfolder-slideshow')?.click();
       selectWallpaperFolder();
     }
-  });
-
-  $('#fs-btn-manage-slideshow')?.addEventListener('click', () => {
-    $('#fs-theme-studio-sheet')?.close();
-    $('#theme-studio-sheet')?.showModal();
-    $('#pill-subfolder-slideshow')?.click();
   });
 
   // Header quick pill

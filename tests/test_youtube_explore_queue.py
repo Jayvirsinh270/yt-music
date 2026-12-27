@@ -3,12 +3,17 @@ from unittest.mock import MagicMock, patch
 import recommendation_engine as rec
 
 
-def test_youtube_recommendation_batch_in_discovery_explore_mode():
+def test_youtube_recommendation_batch_in_discovery_explore_mode(monkeypatch):
     """
     Verify playing a searched YouTube track with discovery_mode='discovery' (Explore)
     still builds a multi-track queue and prioritizes fresh/other artists.
     """
     rec._rec_cache.clear()
+    # Isolate global YouTube RD throttle/cache state from earlier tests in the suite
+    monkeypatch.setattr(rec.dl, "_rd_last_request_ts", 0.0)
+    monkeypatch.setattr(rec.dl, "_rd_cooldown_until", 0.0)
+    monkeypatch.setattr(rec.dl, "_rd_cache", {})
+    monkeypatch.setattr(rec.dl, "_rd_inflight", set())
 
     rd_entries = [
         {"id": "v_same", "title": "Another Song - Arijit Singh", "uploader": "Arijit Singh", "duration": 210},

@@ -1,0 +1,320 @@
+/* ==========================================================================
+   Linus Unified Settings & Integrations Modal
+   Built strictly on tokens.css variables (zero !important)
+   ========================================================================== */
+
+.settings-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: min(82vh, 720px);
+  padding: 0;
+  border: 1px solid var(--linus-border);
+  border-radius: 20px;
+  background: var(--linus-surface);
+  color: var(--linus-text);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  font-family: var(--linus-font-sans);
+}
+
+.settings-dialog::backdrop {
+  background: rgba(6, 4, 3, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.settings-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.settings-header .eyebrow {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--accent, var(--linus-accent));
+  text-transform: uppercase;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-family: var(--linus-font-serif);
+  font-size: 28px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.16);
+  overflow-x: auto;
+}
+
+.settings-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--linus-text-muted);
+  font-family: var(--linus-font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--linus-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.settings-tab-btn.active {
+  color: var(--linus-text);
+  background: var(--linus-surface-hover);
+  border-color: var(--linus-border);
+}
+
+.settings-body {
+  padding: 20px 24px 24px;
+  overflow-y: auto;
+  max-height: calc(min(82vh, 720px) - 148px);
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-panel.hidden {
+  display: none;
+}
+
+.settings-card {
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.settings-card-meta {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-glow, var(--linus-accent-glow));
+  color: var(--accent, var(--linus-accent));
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.settings-card-meta h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--linus-text);
+}
+
+.settings-card-meta p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--linus-text-muted);
+}
+
+.settings-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--linus-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-status-pill.connected {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+}
+
+.settings-status-pill.warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+.settings-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.settings-token-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.settings-token-row.hidden {
+  display: none;
+}
+
+.settings-token-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--linus-text);
+  font-family: var(--linus-font-sans);
+  font-size: 13px;
+}
+
+.settings-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.settings-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 2px;
+}
+
+.settings-seg-btn {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--linus-text-muted);
+  font-family: var(--linus-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.settings-seg-btn.active {
+  background: var(--accent, var(--linus-accent));
+  color: var(--linus-bg);
+  font-weight: 600;
+}
+
+.settings-feedback {
+  font-size: 12px;
+  min-height: 16px;
+  color: var(--linus-text-muted);
+}
+
+.settings-feedback.ok {
+  color: #6ee7b7;
+}
+
+.settings-feedback.err {
+  color: #fca5a5;
+}
+
+.settings-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  color: var(--linus-text-muted);
+}
+
+.shortcut-row kbd {
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--linus-text);
+  font-family: var(--linus-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.settings-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.settings-quick-tile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--linus-text);
+  font-family: var(--linus-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.settings-quick-tile:hover {
+  background: var(--linus-surface-hover);
+  border-color: var(--linus-border);
+}
+
+.settings-quick-tile i {
+  font-size: 16px;
+  color: var(--accent, var(--linus-accent));
+}

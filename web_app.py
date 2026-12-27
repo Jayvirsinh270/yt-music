@@ -1,8 +1,11 @@
 import base64
+import hashlib
 import ipaddress
 import json
 import logging
+import os
 import re
+import secrets
 import socket
 import sys
 import threading
@@ -74,9 +77,86 @@ logging.basicConfig(
 logging.getLogger("werkzeug").setLevel(logging.INFO)
 logger = logging.getLogger("linus.web")
 
+from blueprints import APP_VERSION
+from blueprints.utils import safe_float as _safe_float, safe_int as _safe_int
+from blueprints.pages_bp import pages_bp
+from blueprints.quotes_bp import quotes_bp
+from blueprints.discord_bp import discord_bp
+from blueprints.lastfm_bp import lastfm_bp
+from blueprints.connect_bp import connect_bp
+from blueprints.smart_playlists_bp import smart_playlists_bp
+from blueprints.artists_bp import artists_bp
+from blueprints.podcasts_bp import podcasts_bp
+from blueprints.stats_bp import stats_bp
+from blueprints.vibe_bp import vibe_bp
+from blueprints.onboarding_bp import onboarding_bp
+
+_ALLOWED_WALLPAPER_MIMES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
+
+
+def _is_valid_media_magic(head: bytes, ext: str) -> bool:
+    """Checks basic file signature magic bytes for uploaded wallpapers/videos."""
+    if not head:
+        return False
+    if ext in (".jpg", ".jpeg"):
+        return head.startswith(b"\xff\xd8\xff")
+    if ext == ".png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext == ".gif":
+        return head.startswith((b"GIF87a", b"GIF89a"))
+    if ext == ".webp":
+        return len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+    if ext in (".avif", ".mp4"):
+        return len(head) >= 12 and head[4:8] == b"ftyp"
+    if ext == ".webm":
+        return head.startswith(b"\x1a\x45\xdf\xa3")
+    return False
+
+
+def _is_loopback_remote(addr: str) -> bool:
+    if not addr:
+        return False
+    normalized = addr.split("%")[0].strip().lower()
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
 app = Flask(__name__, template_folder="templates", static_folder="static")
-app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["TEMPLATES_AUTO_RELOAD"] = os.environ.get("LINUS_DEV", "").strip() in ("1", "true", "yes")
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB max upload
+
+# Register modular domain Blueprints
+app.register_blueprint(pages_bp)
+app.register_blueprint(quotes_bp)
+app.register_blueprint(discord_bp)
+app.register_blueprint(lastfm_bp)
+app.register_blueprint(connect_bp)
+app.register_blueprint(smart_playlists_bp)
+app.register_blueprint(artists_bp)
+app.register_blueprint(podcasts_bp)
+app.register_blueprint(stats_bp)
+app.register_blueprint(vibe_bp)
+app.register_blueprint(onboarding_bp)
+
+
+@app.errorhandler(400)
+@app.errorhandler(404)
+@app.errorhandler(405)
+@app.errorhandler(413)
+@app.errorhandler(500)
+def _handle_api_error(err):
+    code = getattr(err, "code", 500) or 500
+    if request.path.startswith("/api/") or request.path.startswith("/media/"):
+        msg = "Payload too large." if code == 413 else (getattr(err, "description", None) or "Request failed.")
+        if code >= 500:
+            logger.error("Unhandled %s on %s %s", code, request.method, request.path)
+            msg = "Internal server error."
+        return jsonify({"status": "error", "error": msg, "code": code}), code
+    return err
 
 
 _APPROVED_WALLPAPER_DIRS_LOCK = threading.Lock()
@@ -200,7 +280,12 @@ def _log_request(response):
     status_code = response.status_code
     method = request.method
     path = request.full_path.rstrip("?")
-    print(f"[{time.strftime('%H:%M:%S')}] {method:<5} {path} -> {status_code} ({duration_ms}ms)", flush=True)
+    logger.info("%s %s -> %s (%sms)", method, path, status_code, duration_ms)
+
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 
     if request.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -221,34 +306,7 @@ from library_service import (
 )
 
 # ---------------------------------------------------------------------------
-# Routes — pages
-# ---------------------------------------------------------------------------
-
-@app.get("/")
-def home():
-    view_param = request.args.get("view")
-    if view_param == "mobile":
-        return render_template("mobile.html")
-    if view_param == "desktop":
-        return render_template("index.html")
-
-    user_agent = request.headers.get("User-Agent", "").lower()
-    is_mobile = any(m in user_agent for m in ["iphone", "android", "mobile", "ipod", "windows phone"])
-    if is_mobile:
-        return render_template("mobile.html")
-
-    return render_template("index.html")
-
-
-@app.get("/mobile")
-@app.get("/m")
-def mobile_view():
-    return render_template("mobile.html")
-
-
-
-# ---------------------------------------------------------------------------
-# Routes — library / state
+# Routes — library / state (page routes moved to blueprints/pages_bp.py)
 # ---------------------------------------------------------------------------
 
 @app.get("/api/library")
@@ -256,7 +314,7 @@ def library():
     state = load_state()
     tracks = scan_library()
     categories = sorted({t["category"] for t in tracks if t["category"]})
-    return jsonify({
+    payload = {
         "tracks": tracks,
         "online_tracks": db.get_all_online_tracks_metadata(),
         "state": state,
@@ -264,7 +322,16 @@ def library():
         "categories": categories,
         "settings": db.get_all_user_settings(),
         "playback_queue": db.get_playback_queue(),
-    })
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True, default=str).encode("utf-8")
+    etag = f'"linus-lib-{hashlib.sha256(raw).hexdigest()[:16]}"'
+    if request.headers.get("If-None-Match") == etag:
+        resp = Response(status=304)
+        resp.headers["ETag"] = etag
+        return resp
+    resp = Response(raw, status=200, mimetype="application/json")
+    resp.headers["ETag"] = etag
+    return resp
 
 
 @app.post("/api/rescan")
@@ -348,7 +415,7 @@ def api_search():
         return jsonify({"results": [], "count": 0, "query": "", "lyrics_matches": []})
 
     scope = request.args.get("scope", "all").lower()
-    limit = min(60, max(1, int(request.args.get("limit", 30))))
+    limit = _safe_int(request.args.get("limit", 30), default=30, min_val=1, max_val=60)
 
     tracks = scan_library()
     state = load_state()
@@ -455,17 +522,7 @@ def api_search():
     })
 
 
-@app.get("/api/quote/random")
-def api_quote_random():
-    sync = request.args.get("sync", "false").lower() == "true"
-    if sync:
-        return jsonify(quotes.fetch_remote_quote_safe())
-    return jsonify(quotes.get_random_quote())
-
-
-@app.get("/api/quote/daily")
-def api_quote_daily():
-    return jsonify(quotes.get_daily_quote())
+# Quote routes moved to blueprints/quotes_bp.py
 
 
 @app.get("/api/metadata-status")
@@ -619,8 +676,7 @@ def import_folder():
         return jsonify({"error": "Choose an existing folder."}), 400
     try:
         resolved = path.resolve()
-        # Protect against directly importing root drives or core OS system folders
-        if resolved == Path(resolved.anchor) or (resolved.name.lower() in ("windows", "system32", "etc", "sys", "proc", "boot") and (resolved.parent == Path(resolved.anchor) or resolved.parent.name.lower() == "windows")):
+        if _is_blocked_system_dir(resolved):
             return jsonify({"error": "Cannot import root drive or system directory directly."}), 400
     except Exception:
         return jsonify({"error": "Invalid path."}), 400
@@ -765,11 +821,10 @@ def download():
     if not url or not re.match(r"^https?://", url):
         return jsonify({"error": "Enter a valid http(s) URL."}), 400
 
-    import urllib.parse
-    domain = urllib.parse.urlparse(url).netloc.lower()
-    allowed_domains = ["youtube.com", "youtu.be", "soundcloud.com", "bandcamp.com"]
-    if not any(domain.endswith(d) for d in allowed_domains):
-        return jsonify({"error": f"Domain '{domain}' is not in the allow-list."}), 400
+    host = (urllib.parse.urlparse(url).hostname or "").strip().lower().rstrip(".")
+    allowed_domains = ("youtube.com", "youtu.be", "soundcloud.com", "bandcamp.com")
+    if not host or not any(host == d or host.endswith("." + d) for d in allowed_domains):
+        return jsonify({"error": f"Host '{host or 'unknown'}' is not in the allow-list."}), 400
 
     force = bool(payload.get("force", False))
 
@@ -1370,133 +1425,11 @@ def clear_stream_cache_route():
 # 🎮 Discord Rich Presence (RPC) Endpoints
 # ---------------------------------------------------------------------------
 
-@app.get("/api/discord-rpc/status")
-def discord_rpc_status_route():
-    """Returns Discord RPC enabled/connected status."""
-    return jsonify(discord_rpc.rpc.get_status())
+# Discord RPC routes moved to blueprints/discord_bp.py
 
 
-@app.post("/api/discord-rpc/toggle")
-def discord_rpc_toggle_route():
-    """Toggles Discord RPC integration enabled state."""
-    body = request.get_json(silent=True) or {}
-    enabled = body.get("enabled")
-    if enabled is None:
-        enabled = not discord_rpc.rpc.is_enabled
-    discord_rpc.rpc.set_enabled(enabled)
-    return jsonify(discord_rpc.rpc.get_status())
-
-
-@app.post("/api/discord-rpc/update")
-def discord_rpc_update_route():
-    """Receives current playback status and updates Discord Rich Presence."""
-    body = request.get_json(silent=True) or {}
-    if not body:
-        return jsonify({"error": "Missing payload"}), 400
-
-    available = discord_rpc.rpc.ensure_connected()
-    if available:
-        discord_rpc.rpc.update_activity(
-            title=body.get("title", ""),
-            artist=body.get("artist", ""),
-            album=body.get("album", ""),
-            duration=body.get("duration", 0.0),
-            current_time=body.get("current_time", 0.0),
-            is_playing=body.get("is_playing", True),
-            artwork_url=body.get("artwork_url", ""),
-            source_url=body.get("source_url", ""),
-        )
-    return jsonify({
-        "status": "updated" if available else "unavailable",
-        "connected": bool(available)
-    })
-
-
-@app.post("/api/discord-rpc/clear")
-def discord_rpc_clear_route():
-    """Clears active Discord Rich Presence."""
-    discord_rpc.rpc.clear_activity()
-    return jsonify({"status": "cleared"})
-
-
-# ---------------------------------------------------------------------------
-# ⚡ Smart Rule-Based Dynamic Playlists Endpoints
-# ---------------------------------------------------------------------------
-
-@app.get("/api/smart-playlists")
-def get_smart_playlists_route():
-    """Returns summary of all dynamic rule-based smart playlists."""
-    try:
-        playlists = smart_playlists.get_all_smart_playlists()
-        return jsonify({"status": "success", "playlists": playlists})
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.get("/api/smart-playlists/<playlist_id>")
-def get_smart_playlist_tracks_route(playlist_id):
-    """Returns tracks matching the specified smart playlist rule."""
-    try:
-        tracks = smart_playlists.get_smart_playlist_tracks(playlist_id)
-        return jsonify({
-            "status": "success",
-            "playlist_id": playlist_id,
-            "count": len(tracks),
-            "tracks": tracks
-        })
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-# ---------------------------------------------------------------------------
-# 🎤 Artist & Album Discography Endpoints
-# ---------------------------------------------------------------------------
-
-import artist_album_service as artist_svc
-
-
-@app.get("/api/artists")
-def api_get_artists():
-    """Returns directory of all artists with track and album counts."""
-    try:
-        artists = artist_svc.get_all_artists()
-        return jsonify({"status": "success", "count": len(artists), "artists": artists})
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.get("/api/artist/<path:artist_name>")
-def api_get_artist_profile(artist_name):
-    """Returns full artist profile including discography and top tracks."""
-    try:
-        profile = artist_svc.get_artist_profile(artist_name)
-        if not profile:
-            return jsonify({"status": "error", "message": "Artist not found"}), 404
-        return jsonify({"status": "success", "artist": profile})
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.get("/api/albums")
-def api_get_albums():
-    """Returns directory of all albums with artwork and track counts."""
-    try:
-        albums = artist_svc.get_all_albums()
-        return jsonify({"status": "success", "count": len(albums), "albums": albums})
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.get("/api/album/<path:album_name>")
-def api_get_album_details(album_name):
-    """Returns full album details including tracklist."""
-    try:
-        album = artist_svc.get_album_details(album_name)
-        if not album:
-            return jsonify({"status": "error", "message": "Album not found"}), 404
-        return jsonify({"status": "success", "album": album})
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
+# Smart playlists, Artist/Album discography routes moved to:
+#   blueprints/smart_playlists_bp.py, blueprints/artists_bp.py
 
 
 # ---------------------------------------------------------------------------
@@ -1523,6 +1456,11 @@ def _is_login_rate_limited(client_ip: str) -> bool:
 def _record_login_failure(client_ip: str):
     now = time.time()
     with _AUTH_FAIL_LOCK:
+        # Periodically evict stale IPs to prevent unbounded memory growth
+        if len(_AUTH_FAILURES) > 500:
+            stale_ips = [ip for ip, ts in _AUTH_FAILURES.items() if not any(now - t < _AUTH_WINDOW_SECONDS for t in ts)]
+            for ip in stale_ips:
+                _AUTH_FAILURES.pop(ip, None)
         recent = [t for t in _AUTH_FAILURES.get(client_ip, []) if now - t < _AUTH_WINDOW_SECONDS]
         recent.append(now)
         _AUTH_FAILURES[client_ip] = recent
@@ -1561,7 +1499,8 @@ def api_auth_login():
     _clear_login_failures(client_ip)
     token = auth_svc.generate_session_token()
     resp = jsonify({"status": "success", "token": token, "authenticated": True})
-    resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=True, samesite="Lax")
+    cookie_secure = os.environ.get("LINUS_COOKIE_SECURE", "").strip() in ("1", "true", "yes")
+    resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=True, samesite="Lax", secure=cookie_secure)
     return resp
 
 
@@ -1569,8 +1508,19 @@ def api_auth_login():
 def api_auth_set_pin():
     """Sets or clears the passcode."""
     token = request.headers.get("X-Linus-Token") or request.cookies.get("linus_auth_token", "")
-    if auth_svc.is_auth_required() and not auth_svc.validate_session_token(token):
-        return jsonify({"status": "error", "message": "Unauthorized"}), 401
+    if auth_svc.is_auth_required():
+        if not auth_svc.validate_session_token(token):
+            return jsonify({"status": "error", "message": "Unauthorized"}), 401
+    else:
+        # Prevent remote LAN attackers from seizing an unprotected instance
+        setup_token = os.environ.get("LINUS_SETUP_TOKEN", "").strip()
+        provided_setup = (request.headers.get("X-Linus-Setup-Token") or "").strip()
+        has_valid_setup = bool(setup_token and provided_setup and setup_token == provided_setup)
+        if not _is_loopback_remote(request.remote_addr or "") and not has_valid_setup:
+            return jsonify({
+                "status": "error",
+                "message": "Initial PIN setup is restricted to localhost or requires LINUS_SETUP_TOKEN.",
+            }), 403
 
     body = request.get_json(silent=True) or {}
     new_pin = str(body.get("new_pin", "")).strip()
@@ -1583,7 +1533,8 @@ def api_auth_set_pin():
     token = auth_svc.generate_session_token() if new_pin else ""
     resp = jsonify({"status": "success", "message": msg, "token": token})
     if token:
-        resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=True, samesite="Lax")
+        cookie_secure = os.environ.get("LINUS_COOKIE_SECURE", "").strip() in ("1", "true", "yes")
+        resp.set_cookie("linus_auth_token", token, max_age=30 * 86400, httponly=True, samesite="Lax", secure=cookie_secure)
     else:
         resp.delete_cookie("linus_auth_token")
     return resp
@@ -1597,72 +1548,7 @@ def api_auth_logout():
     return resp
 
 
-# ---------------------------------------------------------------------------
-# 🎙️ Podcast & Audio Show RSS Endpoints
-# ---------------------------------------------------------------------------
-
-import podcast_service as pod_svc
-
-
-@app.get("/api/podcasts")
-def api_get_podcasts():
-    """Returns list of all subscribed podcasts."""
-    try:
-        podcasts = pod_svc.get_subscribed_podcasts()
-        return jsonify({"status": "success", "count": len(podcasts), "podcasts": podcasts})
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.post("/api/podcast/subscribe")
-def api_podcast_subscribe():
-    """Subscribes to an RSS feed URL, parses metadata and indexes episodes."""
-    body = request.get_json(silent=True) or {}
-    url = body.get("url", "").strip()
-    if not url:
-        return jsonify({"status": "error", "message": "Feed URL is required."}), 400
-
-    try:
-        podcast = pod_svc.subscribe_podcast(url)
-        return jsonify({"status": "success", "podcast": podcast})
-    except Exception as e:
-        return jsonify({"status": "error", "message": f"Could not parse feed: {e}"}), 400
-
-
-@app.get("/api/podcast/<podcast_id>")
-def api_get_podcast_details(podcast_id):
-    """Returns podcast details and its episodes with saved playback positions."""
-    try:
-        pod = pod_svc.get_podcast_details(podcast_id)
-        if not pod:
-            return jsonify({"status": "error", "message": "Podcast not found."}), 404
-        return jsonify({"status": "success", "podcast": pod})
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.post("/api/podcast/unsubscribe/<podcast_id>")
-def api_podcast_unsubscribe(podcast_id):
-    """Removes a podcast subscription."""
-    ok = pod_svc.unsubscribe_podcast(podcast_id)
-    if ok:
-        return jsonify({"status": "success"})
-    return jsonify({"status": "error", "message": "Could not unsubscribe."}), 500
-
-
-@app.post("/api/podcast/episode/position")
-def api_podcast_save_position():
-    """Saves playback position / completion state for an episode."""
-    body = request.get_json(silent=True) or {}
-    ep_id = body.get("episode_id", "").strip()
-    pos = float(body.get("position", 0.0))
-    played = bool(body.get("is_played", False))
-
-    if not ep_id:
-        return jsonify({"status": "error", "message": "episode_id is required."}), 400
-
-    ok = pod_svc.save_episode_position(ep_id, pos, played)
-    return jsonify({"status": "success" if ok else "error"})
+# Podcast RSS routes moved to blueprints/podcasts_bp.py
 
 
 
@@ -1702,7 +1588,10 @@ def fetch_wallpaper_url():
             if upstream.status_code >= 400:
                 return jsonify({"error": f"Upstream error {upstream.status_code}"}), upstream.status_code
 
-            content_type = upstream.headers.get("Content-Type", "image/jpeg")
+            raw_ct = (upstream.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if raw_ct not in _ALLOWED_WALLPAPER_MIMES:
+                return jsonify({"error": f"Unsupported remote image content type: {raw_ct or 'unknown'}"}), 415
+            content_type = raw_ct
             chunks = []
             total = 0
             for chunk in upstream.iter_content(chunk_size=65536):
@@ -1718,6 +1607,7 @@ def fetch_wallpaper_url():
 
         resp = Response(body, status=200, content_type=content_type)
         resp.headers["Cache-Control"] = "public, max-age=86400"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
         return resp
     except Exception as e:
         return jsonify({"error": str(e)}), 502
@@ -1734,6 +1624,11 @@ def upload_wallpaper():
     ext = Path(filename).suffix.lower()
     if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".mp4", ".webm"):
         return jsonify({"error": f"Unsupported file type: {ext}"}), 400
+
+    head = file.stream.read(16)
+    file.stream.seek(0)
+    if not _is_valid_media_magic(head, ext):
+        return jsonify({"error": "File contents do not match the declared media type."}), 400
 
     save_dir = ROOT / "static" / "wallpapers"
     save_dir.mkdir(parents=True, exist_ok=True)
@@ -2152,94 +2047,7 @@ def api_recommend_dashboard_refresh():
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
-@app.get("/api/onboarding/status")
-def api_onboarding_status():
-    """Returns whether first-launch artist onboarding is needed and current seed profile."""
-    try:
-        profile = taste_seeds.get_taste_seeds()
-        return jsonify({
-            "status": "success",
-            "needs_onboarding": taste_seeds.is_onboarding_needed(),
-            "onboarded": profile.get("onboarded", False),
-            "skipped": profile.get("skipped", False),
-            "seed_artists": profile.get("seed_artists", []),
-        })
-    except Exception as e:
-        return jsonify({
-            "status": "error",
-            "needs_onboarding": False,
-            "seed_artists": [],
-            "error": str(e),
-        }), 500
-
-
-@app.get("/api/onboarding/artists")
-def api_onboarding_artists():
-    """Returns curated starter singers for onboarding, filterable by query and category."""
-    query = request.args.get("q", "")
-    category = request.args.get("category", "")
-    try:
-        data = taste_seeds.list_onboarding_artists(query=query, category=category)
-        return jsonify({"status": "success", **data})
-    except Exception as e:
-        return jsonify({"status": "error", "categories": ["All"], "artists": [], "error": str(e)}), 500
-
-
-@app.get("/api/onboarding/artist-search")
-def api_onboarding_artist_search():
-    """Lightweight live artist search (returns compact name, image_url, genre)."""
-    query = request.args.get("q", "")
-    try:
-        import artist_profiler
-        results = artist_profiler.search_live_artists(query=query, limit=8)
-        return jsonify({"status": "success", "artists": results})
-    except Exception as e:
-        return jsonify({"status": "error", "artists": [], "error": str(e)}), 500
-
-
-@app.post("/api/onboarding/seeds")
-def api_onboarding_save_seeds():
-    """Saves selected seed singers (or skipped flag) and invalidates dashboard cache."""
-    body = request.get_json(silent=True) or {}
-    artists = body.get("artists")
-    skipped = bool(body.get("skipped", False))
-
-    if artists is not None and not isinstance(artists, list):
-        return jsonify({"status": "error", "error": "artists must be a list"}), 400
-
-    cleaned = taste_seeds.normalize_artist_list(artists)
-    if not skipped and len(cleaned) == 0:
-        return jsonify({"status": "error", "error": "Select at least 1 singer or pass skipped=true"}), 400
-
-    try:
-        profile = taste_seeds.save_taste_seeds(artists=cleaned, skipped=skipped)
-        warmed_count = 0
-        if cleaned:
-            try:
-                local_tracks = scan_library()
-                warmed = freq_matcher.discover_frequency_matched_tracks(
-                    seed_artists=cleaned,
-                    count=15,
-                    local_tracks=local_tracks,
-                    force_refresh=True,
-                )
-                warmed_count = len(warmed)
-                freq_matcher.discover_new_artists_tracks(
-                    seed_artists=cleaned,
-                    count=12,
-                    local_tracks=local_tracks,
-                    force_refresh=True,
-                )
-            except Exception as warm_err:
-                logger.warning(f"Frequency warm-up skipped/failed: {warm_err}")
-        return jsonify({
-            "status": "success",
-            "needs_onboarding": False,
-            "warmed_count": warmed_count,
-            "profile": profile,
-        })
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
+# Onboarding routes moved to blueprints/onboarding_bp.py
 
 
 @app.get("/api/recommend/circadian-capsule")
@@ -2364,8 +2172,11 @@ def dj_save_recording():
     if not file:
         return jsonify({"error": "No audio file provided."}), 400
 
+    safe_audio_exts = {".webm", ".ogg", ".mp3", ".wav", ".m4a"}
+    uploaded_ext = Path(secure_filename(file.filename or "")).suffix.lower()
+    ext = uploaded_ext if uploaded_ext in safe_audio_exts else ".webm"
     timestamp = time.strftime("%Y%m%d_%H%M%S")
-    filename = f"DJ_Mix_{timestamp}.webm"
+    filename = f"DJ_Mix_{timestamp}_{secrets.token_hex(3)}{ext}"
     save_path = DOWNLOADS / filename
     DOWNLOADS.mkdir(exist_ok=True)
 
@@ -2382,321 +2193,14 @@ def dj_save_recording():
     })
 
 
-@app.get("/api/rewind/weekly")
-def api_rewind_weekly():
-    """
-    Returns weekly sound rewind and listening persona analysis:
-    Persona archetype, total listening time, active days, peak hour/day,
-    and top 5 most played tracks with 1-click play metadata.
-    """
-    try:
-        force = request.args.get("refresh", "0") in ("1", "true")
-        result = rec.compute_weekly_sound_rewind(force_refresh=force)
-        return jsonify(result)
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.get("/api/user/streak-heatmap")
-def api_user_streak_heatmap():
-    """
-    Returns the user's daily listening streak metrics and 12-week (84-day)
-    GitHub-style calendar activity heatmap grid.
-    """
-    try:
-        days = int(request.args.get("days", "84"))
-        days = max(14, min(365, days))
-        result = rec.compute_streak_heatmap(days_window=days)
-        return jsonify(result)
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
+# Rewind, Streak, Vibe Compass & BPM routes moved to:
+#   blueprints/stats_bp.py, blueprints/vibe_bp.py
 
 
 # ---------------------------------------------------------------------------
-# 🧭 Feature 9: 2D Vibe Compass / Mood Dial API
+# PWA, Last.fm, Linus Connect & Health routes moved to blueprints/:
+#   blueprints/pages_bp.py, blueprints/lastfm_bp.py, blueprints/connect_bp.py
 # ---------------------------------------------------------------------------
-
-@app.get("/api/vibe/tracks")
-def api_vibe_tracks():
-    """
-    Returns the top N tracks closest to the 2D mood space coordinate (x, y)
-    where x is Valence (-1 to +1) and y is Energy (-1 to +1).
-    """
-    try:
-        x = float(request.args.get("x", "0.0"))
-        y = float(request.args.get("y", "0.0"))
-        limit = int(request.args.get("limit", "15"))
-        x = max(-1.0, min(1.0, x))
-        y = max(-1.0, min(1.0, y))
-        limit = max(1, min(50, limit))
-
-        tracks = rec.get_vibe_recommended_tracks(target_x=x, target_y=y, limit=limit)
-        quadrant = rec.get_quadrant_info(x, y)
-        return jsonify({
-            "status": "success",
-            "x": x,
-            "y": y,
-            "quadrant": quadrant,
-            "tracks": tracks
-        })
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-@app.post("/api/vibe/sort-queue")
-def api_vibe_sort_queue():
-    """
-    Re-ranks a list of candidate tracks based on distance to the 2D mood coordinate (x, y).
-    """
-    try:
-        body = request.get_json(silent=True) or {}
-        x = float(body.get("x", 0.0))
-        y = float(body.get("y", 0.0))
-        tracks = body.get("tracks", [])
-        x = max(-1.0, min(1.0, x))
-        y = max(-1.0, min(1.0, y))
-
-        sorted_tracks = rec.sort_tracks_by_vibe(tracks=tracks, target_x=x, target_y=y)
-        quadrant = rec.get_quadrant_info(x, y)
-        return jsonify({
-            "status": "success",
-            "x": x,
-            "y": y,
-            "quadrant": quadrant,
-            "tracks": sorted_tracks
-        })
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-# ---------------------------------------------------------------------------
-# 🎧 Feature 10: Smart Auto-DJ Beat-Matched Crossfader API
-# ---------------------------------------------------------------------------
-
-@app.get("/api/track/bpm")
-def api_track_bpm():
-    """
-    Returns estimated or looked up BPM for a track given title, artist, genre.
-    Used by the Smart Auto-DJ Beat-Matched Crossfader.
-    """
-    try:
-        title = request.args.get("title", "")
-        artist = request.args.get("artist", "")
-        genre = request.args.get("genre", "")
-        bpm = rec.estimate_track_bpm(title=title, artist=artist, genre=genre)
-        return jsonify({
-            "status": "success",
-            "bpm": bpm,
-            "title": title,
-            "artist": artist,
-            "genre": genre
-        })
-    except Exception as e:
-        return jsonify({"status": "error", "error": str(e)}), 500
-
-
-# ---------------------------------------------------------------------------
-# PWA — Service Worker (served from root for full app scope)
-# ---------------------------------------------------------------------------
-
-@app.get("/sw.js")
-def service_worker():
-    """Serve the PWA service worker from root scope for full app offline/shell caching."""
-    return send_file(ROOT / "static" / "sw.js", mimetype="application/javascript")
-
-
-# ---------------------------------------------------------------------------
-# 🎵 Last.fm Scrobbling & Now Playing
-# ---------------------------------------------------------------------------
-
-import lastfm_service as lastfm
-
-
-@app.get("/api/lastfm/status")
-def lastfm_status():
-    """Returns Last.fm integration status and stored user session."""
-    status = lastfm.get_status()
-    try:
-        session_key = db.get_app_state("lastfm_session_key") or ""
-        username = db.get_app_state("lastfm_username") or ""
-        status["connected"] = bool(session_key)
-        status["username"] = username
-    except Exception:
-        status["connected"] = False
-        status["username"] = ""
-    return jsonify(status)
-
-
-@app.get("/api/lastfm/auth-url")
-def lastfm_auth_url():
-    """Step 1: Returns Last.fm auth URL for user authorization."""
-    return jsonify(lastfm.get_auth_url())
-
-
-@app.post("/api/lastfm/connect")
-def lastfm_connect():
-    """Step 2: Exchange token for session key after authorization."""
-    data = request.get_json(silent=True) or {}
-    token = data.get("token", "").strip()
-    if not token:
-        return jsonify({"error": "token is required"}), 400
-    result = lastfm.get_session(token)
-    if result.get("error"):
-        return jsonify(result), 400
-    try:
-        db.set_app_state("lastfm_session_key", result["session_key"])
-        db.set_app_state("lastfm_username", result.get("username", ""))
-    except Exception as e:
-        return jsonify({"error": f"Could not save session: {e}"}), 500
-    return jsonify({"success": True, "username": result.get("username", "")})
-
-
-@app.post("/api/lastfm/disconnect")
-def lastfm_disconnect():
-    """Disconnect Last.fm account."""
-    try:
-        db.set_app_state("lastfm_session_key", "")
-        db.set_app_state("lastfm_username", "")
-    except Exception:
-        pass
-    return jsonify({"success": True})
-
-
-@app.post("/api/lastfm/scrobble")
-def lastfm_scrobble():
-    """Scrobble a completed or 50%-played track."""
-    data = request.get_json(silent=True) or {}
-    title = data.get("title", "").strip()
-    artist = data.get("artist", "").strip()
-    album = data.get("album", "").strip()
-    duration = int(data.get("duration", 0))
-    timestamp = int(data.get("timestamp") or time.time())
-
-    if not title or not artist:
-        return jsonify({"error": "title and artist are required"}), 400
-
-    session_key = db.get_app_state("lastfm_session_key") or ""
-    result = lastfm.scrobble(title, artist, album, timestamp, session_key, duration)
-    if result.get("error"):
-        return jsonify(result), 400
-    return jsonify(result)
-
-
-@app.post("/api/lastfm/now-playing")
-def lastfm_now_playing():
-    """Update Now Playing track on Last.fm."""
-    data = request.get_json(silent=True) or {}
-    title = data.get("title", "").strip()
-    artist = data.get("artist", "").strip()
-    album = data.get("album", "").strip()
-    duration = int(data.get("duration", 0))
-
-    if not title or not artist:
-        return jsonify({"error": "title and artist are required"}), 400
-
-    session_key = db.get_app_state("lastfm_session_key") or ""
-    result = lastfm.update_now_playing(title, artist, album, session_key, duration)
-    if result.get("error"):
-        return jsonify(result), 400
-    return jsonify(result)
-
-
-# ---------------------------------------------------------------------------
-# Routes — Linus Connect (Cross-Device State Sync & Remote Control Hub)
-# ---------------------------------------------------------------------------
-import connect_service as connect
-
-
-@app.get("/api/connect/devices")
-def connect_get_devices():
-    """Returns list of active connected devices (presence TTL 60s)."""
-    return jsonify({"devices": connect.get_active_devices()})
-
-
-@app.post("/api/connect/heartbeat")
-def connect_heartbeat():
-    """Device presence ping. Registers device_id, name, and player capability."""
-    data = request.get_json(silent=True) or {}
-    device_id = data.get("device_id") or ""
-    name = data.get("name") or ""
-    device_type = data.get("type") or "web"
-    is_active = bool(data.get("is_active_player", False))
-    ip = request.remote_addr or ""
-
-    dev = connect.register_heartbeat(
-        device_id=device_id,
-        name=name,
-        device_type=device_type,
-        is_active_player=is_active,
-        ip_addr=ip,
-    )
-    return jsonify({"success": True, "device": dev})
-
-
-@app.get("/api/connect/state")
-def connect_get_state():
-    """Returns the current authoritative playback state and active player."""
-    return jsonify(connect.get_playback_state())
-
-
-@app.post("/api/connect/state")
-def connect_update_state():
-    """Active player broadcasts its playback state (track, position, volume, play state)."""
-    data = request.get_json(silent=True) or {}
-    device_id = data.get("device_id") or ""
-    if not device_id:
-        return jsonify({"error": "device_id is required"}), 400
-
-    state = connect.update_playback_state(device_id, data)
-    return jsonify({"success": True, "state": state})
-
-
-@app.post("/api/connect/command")
-def connect_send_command():
-    """Sends playback control command (play/pause/next/prev/seek/volume) to target player device."""
-    data = request.get_json(silent=True) or {}
-    source_id = data.get("source_device_id") or ""
-    target_id = data.get("target_device_id")
-    action = data.get("action") or ""
-    payload = data.get("payload") or {}
-
-    if not action:
-        return jsonify({"error": "action is required"}), 400
-
-    res = connect.send_command(source_id, target_id, action, payload)
-    return jsonify(res)
-
-
-@app.get("/api/connect/poll")
-def connect_poll():
-    """Device polls for incoming remote commands directed to it."""
-    device_id = request.args.get("device_id", "").strip()
-    ack_cmd = request.args.get("ack_cmd_id", "").strip() or None
-    if not device_id:
-        return jsonify({"error": "device_id query param is required"}), 400
-
-    # Auto-refresh heartbeat on poll
-    connect.register_heartbeat(device_id, ip_addr=request.remote_addr or "")
-
-    cmds = connect.get_pending_commands(device_id, ack_cmd)
-    cur_state = connect.get_playback_state()
-    return jsonify({"commands": cmds, "state": cur_state})
-
-
-# ---------------------------------------------------------------------------
-# Routes — health check
-# ---------------------------------------------------------------------------
-
-@app.get("/api/health")
-def health_check():
-    """Simple health check endpoint. Returns server status, version, and uptime."""
-    import time as _time
-    return jsonify({
-        "status": "ok",
-        "app": "Linus Music Player",
-        "version": "1.0.0",
-        "timestamp": _time.time(),
-    })
 
 
 # ---------------------------------------------------------------------------

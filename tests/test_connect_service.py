@@ -9,22 +9,9 @@ import connect_service as cs
 
 @pytest.fixture(autouse=True)
 def clean_connect_state():
-    with cs._LOCK:
-        cs._devices.clear()
-        cs._pending_commands.clear()
-        cs._playback_state.update({
-            "device_id": None,
-            "device_name": "No device active",
-            "track": None,
-            "is_playing": False,
-            "position": 0.0,
-            "duration": 0.0,
-            "volume": 1.0,
-            "queue_count": 0,
-            "updated_at": 0.0,
-            "seq": 0,
-        })
+    cs.reset_state()
     yield
+    cs.reset_state()
 
 
 def test_heartbeat_and_active_devices():
@@ -82,13 +69,35 @@ def test_command_dispatch_and_retrieval():
 
 
 def test_prune_expired_devices():
+    import db_store as db
+
     cs.register_heartbeat("old_dev", name="Ghost", device_type="web")
-    with cs._LOCK:
-        # Manually backdate last_seen
-        cs._devices["old_dev"]["last_seen"] = time.time() - 100
+    conn = db.get_db()
+    with conn:
+        conn.execute(
+            "UPDATE connect_devices SET last_seen = ? WHERE device_id = ?",
+            (time.time() - 100, "old_dev"),
+        )
 
     devices = cs.get_active_devices()
     assert len(devices) == 0
+
+
+def test_connect_sse_stream_emits_state_and_commands():
+    from web_app import app
+    client = app.test_client()
+
+    cs.register_heartbeat("sse_dev", name="SSE Browser", device_type="web", is_active_player=True)
+    cs.update_playback_state("sse_dev", {"track": {"title": "Nightcall"}, "is_playing": True, "position": 12.0})
+    cs.send_command("controller", "sse_dev", "pause")
+
+    res = client.get("/api/connect/stream?device_id=sse_dev&max_cycles=1")
+    assert res.status_code == 200
+    assert "text/event-stream" in res.content_type
+    body = res.get_data(as_text=True)
+    assert body.startswith("data: ")
+    assert "Nightcall" in body
+    assert '"pause"' in body
 
 
 def test_connect_api_endpoints():

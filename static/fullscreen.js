@@ -453,6 +453,10 @@ function closeFullscreenPlayer() {
     exitTrueFullscreen();
   }
   updateTrueFullscreenUI();
+  // Resume dashboard ambient/motion/waveform loops when fullscreen closes
+  if (typeof resumeLivingAura === 'function') resumeLivingAura();
+  if (typeof window.startMotionAnimationLoop === 'function') window.startMotionAnimationLoop();
+  if (typeof window.resumeHeroWaveform === 'function') window.resumeHeroWaveform();
 }
 
 $('.now-playing').addEventListener('click', (e) => {

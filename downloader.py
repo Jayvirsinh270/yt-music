@@ -55,14 +55,24 @@ def _is_safe_download_url(url: str) -> bool:
         pass
     return True
 
-# Force IPv4 socket resolution globally to eliminate 20-40s Windows dual-stack IPv6 connection timeouts
-try:
-    import urllib3.util.connection as urllib3_cn
-    def _allowed_gai_family():
-        return socket.AF_INET
-    urllib3_cn.allowed_gai_family = _allowed_gai_family
-except Exception:
-    pass
+# Force IPv4 socket resolution on Windows by default (eliminates 20-40s dual-stack IPv6 timeouts).
+# Opt in/out anywhere via LINUS_FORCE_IPV4=1|0 so IPv6-only Linux/Docker hosts keep working.
+import os as _os
+import sys as _sys
+_force_ipv4_env = _os.environ.get("LINUS_FORCE_IPV4", "").strip().lower()
+_should_force_ipv4 = (
+    _force_ipv4_env in ("1", "true", "yes")
+    if _force_ipv4_env
+    else _sys.platform == "win32"
+)
+if _should_force_ipv4:
+    try:
+        import urllib3.util.connection as urllib3_cn
+        def _allowed_gai_family():
+            return socket.AF_INET
+        urllib3_cn.allowed_gai_family = _allowed_gai_family
+    except Exception:
+        pass
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -102,8 +112,7 @@ def find_ffmpeg_dir() -> Path | None:
     1. Environment variable FFMPEG_LOCATION or FFMPEG_PATH
     2. Bundled in project: ROOT_DIR / "ffmpeg-9.0.2-full_build" / "bin"
     3. Bundled in project: ROOT_DIR / "ffmpeg" / "bin" or ROOT_DIR / "bin"
-    4. Sibling project location: Path(r"D:\projects\clips\ffmpeg-9.0.2-full_build\bin")
-    5. System PATH check via shutil.which("ffmpeg")
+    4. System PATH check via shutil.which("ffmpeg")
     """
     import os
     import shutil

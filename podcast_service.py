@@ -82,20 +82,30 @@ def parse_feed(feed_url: str) -> dict[str, Any]:
     headers = {
         "User-Agent": "LinusMusicPlayer/2.0 (Podcast Engine; +https://github.com/Jayvirsinh270/yt-music)"
     }
-    resp = requests.get(feed_url, headers=headers, timeout=15, allow_redirects=False)
+    resp = requests.get(feed_url, headers=headers, timeout=15, allow_redirects=False, stream=True)
     try:
         if getattr(resp, "status_code", 200) in (301, 302, 303, 307, 308):
             redir = (getattr(resp, "headers", {}) or {}).get("Location", "")
             redir_url = urllib.parse.urljoin(feed_url, redir)
             _validate_feed_url(redir_url)
             resp.close()
-            resp = requests.get(redir_url, headers=headers, timeout=15, allow_redirects=False)
+            resp = requests.get(redir_url, headers=headers, timeout=15, allow_redirects=False, stream=True)
 
         resp.raise_for_status()
-        raw_bytes = resp.content or b""
+        chunks = []
+        total = 0
+        if hasattr(resp, "iter_content"):
+            for chunk in resp.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > _MAX_FEED_BYTES:
+                    raise ValueError("Podcast RSS feed exceeds 5 MB size limit.")
+                chunks.append(chunk)
+        raw_bytes = b"".join(chunks) if chunks else (getattr(resp, "content", b"") or b"")
         if len(raw_bytes) > _MAX_FEED_BYTES:
             raise ValueError("Podcast RSS feed exceeds 5 MB size limit.")
-        if _UNSAFE_XML_DECL_RE.search(raw_bytes[:8192]):
+        if _UNSAFE_XML_DECL_RE.search(raw_bytes):
             raise ValueError("Unsafe XML DOCTYPE/ENTITY declarations are not allowed.")
     finally:
         if hasattr(resp, "close"):

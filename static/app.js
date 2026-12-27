@@ -799,6 +799,20 @@ function switchView(viewName) {
   const targetView = $(`#${viewName}-view`);
   if (targetView) targetView.classList.remove('hidden');
 
+  // Sync URL query param so bookmarks & PWA shortcuts survive refreshes
+  try {
+    const url = new URL(window.location.href);
+    const currentView = url.searchParams.get('view');
+    if (currentView !== 'desktop' && currentView !== 'mobile') {
+      if (viewName === 'library') {
+        url.searchParams.delete('view');
+      } else {
+        url.searchParams.set('view', viewName);
+      }
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  } catch (e) {}
+
   closeMobileSidebar();
 
   if (viewName === 'favorites') renderFavorites();
@@ -2583,9 +2597,18 @@ function initHeroWaveformVisualizer() {
 
   const barCount = 42;
   const barSpacing = 4;
+  let cachedGrad = null;
+  let cachedGradHeight = 0;
 
-  function drawWaveform() {
-    _heroWaveformRaf = requestAnimationFrame(drawWaveform);
+  function isHeroCanvasVisible() {
+    if (document.hidden) return false;
+    const fsEl = document.getElementById('fs-player');
+    if (fsEl && fsEl.classList.contains('open')) return false;
+    const rect = canvas.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function renderOnce() {
     const width = canvas.width;
     const height = canvas.height;
     ctx.clearRect(0, 0, width, height);
@@ -2601,6 +2624,16 @@ function initHeroWaveformVisualizer() {
       } catch (e) {}
     }
 
+    // Reuse a single canvas gradient instead of allocating 42 gradients every frame
+    if (!cachedGrad || cachedGradHeight !== height) {
+      cachedGrad = ctx.createLinearGradient(0, 0, 0, height);
+      cachedGrad.addColorStop(0, '#f2ca8a');
+      cachedGrad.addColorStop(0.5, '#e5a95d');
+      cachedGrad.addColorStop(1, '#b87c35');
+      cachedGradHeight = height;
+    }
+    ctx.fillStyle = cachedGrad;
+
     const totalBarWidth = (width - (barCount - 1) * barSpacing) / barCount;
     const centerY = height / 2;
 
@@ -2611,7 +2644,6 @@ function initHeroWaveformVisualizer() {
         const val = freqData[binIndex] || 0;
         normHeight = 0.18 + (val / 255) * 0.76;
       } else {
-        // Aesthetic resting sine wave like the mockup
         const sine = Math.sin((i / barCount) * Math.PI);
         normHeight = 0.15 + sine * 0.35;
       }
@@ -2620,13 +2652,6 @@ function initHeroWaveformVisualizer() {
       const x = i * (totalBarWidth + barSpacing);
       const y = centerY - barH / 2;
 
-      // Warm Golden Amber Gradient matching mockup
-      const grad = ctx.createLinearGradient(0, y, 0, y + barH);
-      grad.addColorStop(0, '#f2ca8a');
-      grad.addColorStop(0.5, '#e5a95d');
-      grad.addColorStop(1, '#b87c35');
-
-      ctx.fillStyle = grad;
       ctx.beginPath();
       if (ctx.roundRect) {
         ctx.roundRect(x, y, totalBarWidth, barH, 2);
@@ -2637,7 +2662,43 @@ function initHeroWaveformVisualizer() {
     }
   }
 
-  if (!_heroWaveformRaf) drawWaveform();
+  let _lastHeroDraw = 0;
+  function drawWaveform(now) {
+    if (audio.paused || !isHeroCanvasVisible()) {
+      _heroWaveformRaf = null;
+      if (!audio.paused && !document.hidden) renderOnce();
+      return;
+    }
+    _heroWaveformRaf = requestAnimationFrame(drawWaveform);
+    // Throttle cleanly on low-end devices (~30fps) while keeping full smoothness on fast PCs
+    const minInterval = document.documentElement.classList.contains('perf-lite') ? 45 : 30;
+    if (now && now - _lastHeroDraw < minInterval) return;
+    _lastHeroDraw = now || performance.now();
+    renderOnce();
+  }
+
+  const startHeroLoop = () => {
+    if (!_heroWaveformRaf && !audio.paused && isHeroCanvasVisible()) {
+      _heroWaveformRaf = requestAnimationFrame(drawWaveform);
+    }
+  };
+  window.resumeHeroWaveform = startHeroLoop;
+
+  renderOnce();
+  if (!canvas._perfEventsBound) {
+    canvas._perfEventsBound = true;
+    audio.addEventListener('play', startHeroLoop);
+    audio.addEventListener('playing', startHeroLoop);
+    audio.addEventListener('pause', () => {
+      if (_heroWaveformRaf) { cancelAnimationFrame(_heroWaveformRaf); _heroWaveformRaf = null; }
+      renderOnce();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && _heroWaveformRaf) { cancelAnimationFrame(_heroWaveformRaf); _heroWaveformRaf = null; }
+      else startHeroLoop();
+    });
+  }
+  startHeroLoop();
 }
 
 // ── Shelf Navigation Arrow Scrolling Handler (< > buttons) ──
@@ -3690,12 +3751,14 @@ if (fxLauncherBtn && fxPopover) {
     e.stopPropagation();
     const isShown = fxPopover.classList.toggle('show');
     fxLauncherBtn.classList.toggle('open', isShown);
+    fxLauncherBtn.setAttribute('aria-expanded', isShown ? 'true' : 'false');
   });
 
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.fx-launcher-wrapper')) {
       fxPopover.classList.remove('show');
       fxLauncherBtn.classList.remove('open');
+      fxLauncherBtn.setAttribute('aria-expanded', 'false');
     }
   });
 
@@ -3979,8 +4042,14 @@ $('#fs-autodj-btn')?.addEventListener('click', (e) => {
 updateAutoDJUI();
 
 // ---- Queue --------------------------------------------------
-$('#queue-toggle').addEventListener('click', () => $('#queue-drawer').classList.toggle('open'));
-$('#queue-close').addEventListener('click', () => $('#queue-drawer').classList.remove('open'));
+$('#queue-toggle').addEventListener('click', () => {
+  const isOpen = $('#queue-drawer').classList.toggle('open');
+  $('#queue-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+});
+$('#queue-close').addEventListener('click', () => {
+  $('#queue-drawer').classList.remove('open');
+  $('#queue-toggle')?.setAttribute('aria-expanded', 'false');
+});
 
 $('#queue-shuffle-btn')?.addEventListener('click', () => {
   if (queue.length <= 1) return notify('Queue is too short to shuffle.');
@@ -4804,9 +4873,14 @@ async function adjustLyricsOffset(delta, absoluteValue = null) {
 
 function startLyricsRafLoop() {
   if (_lyricsRafId !== null) return;
-  const tick = () => {
-    if (!audio.paused && currentLyricsData && currentLyricsData.synced && currentLyricsData.lines && currentLyricsData.lines.length > 0) {
-      updateKaraokeHighlight(audio.currentTime || 0);
+  let lastTick = 0;
+  const tick = (now) => {
+    if (!document.hidden && !audio.paused && currentLyricsData && currentLyricsData.synced && currentLyricsData.lines && currentLyricsData.lines.length > 0) {
+      // Synced LRC lines change every few seconds; 10Hz polling is instant yet 6x lighter than 60Hz
+      if (!lastTick || now - lastTick >= 100) {
+        lastTick = now;
+        updateKaraokeHighlight(audio.currentTime || 0);
+      }
       _lyricsRafId = requestAnimationFrame(tick);
     } else {
       _lyricsRafId = null;
@@ -5717,6 +5791,18 @@ $('#add-folder-btn').addEventListener('click', async () => {
     initMiniLyricsDrawer();
     const data = await api('/api/library');
     hydrate(data);
+
+    // Support deep-link & PWA manifest shortcuts (e.g. /?view=explore)
+    const params = new URLSearchParams(window.location.search);
+    const requestedView = (params.get('view') || '').trim().toLowerCase();
+    const validViews = new Set([
+      'library', 'explore', 'videos', 'playlists',
+      'favorites', 'lyrics', 'downloads', 'dj-studio',
+      'artist-hub', 'podcasts'
+    ]);
+    if (requestedView && validViews.has(requestedView) && requestedView !== 'library') {
+      switchView(requestedView);
+    }
   } catch (e) {
     notify('Failed to load library data.');
   }
@@ -6922,14 +7008,29 @@ let livingCtx = null;
 let livingOrbs = [];
 
 let livingRaf = null;
+let _lastLivingDraw = 0;
+let _lastBeatCssWrite = 0;
+let _lastBeatGlowPx = -1;
+const LIVING_SCALE = 0.5; // Half-resolution canvas = 4x fewer pixels, identical soft ambient orbs
 
-function renderLivingFrame() {
+function renderLivingFrame(now) {
   if (document.hidden || !livingCanvas || livingCanvas.classList.contains('hidden')) {
     livingRaf = null;
     return;
   }
   livingRaf = requestAnimationFrame(renderLivingFrame);
   if (!livingCtx) return;
+
+  // Pause rendering when fullscreen player covers the entire dashboard
+  const fsEl = document.getElementById('fs-player');
+  if (fsEl && fsEl.classList.contains('open')) return;
+
+  // Smooth ~30fps cap (~20fps in perf-lite mode) for soft drifting background orbs
+  const isPerfLite = document.documentElement.classList.contains('perf-lite');
+  const minInterval = isPerfLite ? 50 : 32;
+  const ts = now || performance.now();
+  if (_lastLivingDraw && ts - _lastLivingDraw < minInterval) return;
+  _lastLivingDraw = ts;
 
   const w = livingCanvas.width;
   const h = livingCanvas.height;
@@ -6946,30 +7047,33 @@ function renderLivingFrame() {
   }
 
   const isChameleon = window._isChameleonGlowEnabled || document.body.classList.contains('chameleon-active');
-  const organicSine = (Math.sin(Date.now() / 1500) * 0.5 + 0.5);
+  const organicSine = (Math.sin(ts / 1500) * 0.5 + 0.5);
 
-  // Smooth real-time beat + continuous organic breathing pulse
-  if (isChameleon) {
+  // Throttle root CSS var writes (~18fps, only when playing or value changed) to avoid full-DOM style recalc
+  if (isChameleon && !isPerfLite && (!audio.paused || ts - _lastBeatCssWrite > 220) && ts - _lastBeatCssWrite > 55) {
     const effectivePulse = audio.paused ? (organicSine * 0.22) : (bassBoost * 0.78 + organicSine * 0.22);
     const beatGlowPx = Math.round(18 + effectivePulse * 46);
-    const beatScale = (1 + (audio.paused ? (organicSine * 0.005) : (bassBoost * 0.024))).toFixed(4);
-    document.documentElement.style.setProperty('--chameleon-beat-glow', `${beatGlowPx}px`);
-    document.documentElement.style.setProperty('--chameleon-beat-scale', `${beatScale}`);
+    if (beatGlowPx !== _lastBeatGlowPx) {
+      _lastBeatGlowPx = beatGlowPx;
+      _lastBeatCssWrite = ts;
+      const beatScale = (1 + (audio.paused ? (organicSine * 0.005) : (bassBoost * 0.024))).toFixed(3);
+      document.documentElement.style.setProperty('--chameleon-beat-glow', `${beatGlowPx}px`);
+      document.documentElement.style.setProperty('--chameleon-beat-scale', `${beatScale}`);
+    }
   }
 
   livingCtx.save();
   livingCtx.globalCompositeOperation = 'screen';
 
   livingOrbs.forEach(orb => {
-    // Smooth color transition lerp across tracks
     orb.r += (orb.targetR - orb.r) * 0.055;
     orb.g += (orb.targetG - orb.g) * 0.055;
     orb.b += (orb.targetB - orb.b) * 0.055;
     orb.alpha += (orb.targetAlpha - orb.alpha) * 0.055;
 
-    orb.phase += 0.0085 * (orb.speedMult || 1);
-    orb.x += orb.vx + Math.sin(orb.phase) * 0.35;
-    orb.y += orb.vy + Math.cos(orb.phase * 0.8) * 0.35;
+    orb.phase += 0.016 * (orb.speedMult || 1);
+    orb.x += (orb.vx + Math.sin(orb.phase) * 0.35) * LIVING_SCALE;
+    orb.y += (orb.vy + Math.cos(orb.phase * 0.8) * 0.35) * LIVING_SCALE;
 
     if (orb.x < -orb.radius) orb.x = w + orb.radius;
     if (orb.x > w + orb.radius) orb.x = -orb.radius;
@@ -7007,23 +7111,23 @@ function initLivingAuraEngine() {
   livingCtx = livingCanvas.getContext('2d');
 
   function resizeLiving() {
-    livingCanvas.width = window.innerWidth;
-    livingCanvas.height = window.innerHeight;
+    livingCanvas.width = Math.max(160, Math.round(window.innerWidth * LIVING_SCALE));
+    livingCanvas.height = Math.max(120, Math.round(window.innerHeight * LIVING_SCALE));
   }
   window.addEventListener('resize', resizeLiving);
   resizeLiving();
 
-  const orbCount = 6;
+  const orbCount = document.documentElement.classList.contains('perf-lite') ? 4 : 6;
   livingOrbs = [];
   window.livingOrbs = livingOrbs;
 
   for (let i = 0; i < orbCount; i++) {
     livingOrbs.push({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * window.innerHeight,
+      x: Math.random() * livingCanvas.width,
+      y: Math.random() * livingCanvas.height,
       vx: (Math.random() - 0.5) * 0.42,
       vy: (Math.random() - 0.5) * 0.42,
-      radius: Math.random() * 280 + 250,
+      radius: (Math.random() * 280 + 250) * LIVING_SCALE,
       r: 229, g: 169, b: 93,
       targetR: 229, targetG: 169, targetB: 93,
       alpha: 0.55, targetAlpha: 0.55,
@@ -7092,12 +7196,14 @@ const vibePopover = $('#vibe-popover');
 if (themeBtn && vibePopover) {
   themeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    vibePopover.classList.toggle('show');
+    const isOpen = vibePopover.classList.toggle('show');
+    themeBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
   });
 
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.vibe-switcher-wrapper')) {
       vibePopover.classList.remove('show');
+      themeBtn.setAttribute('aria-expanded', 'false');
     }
   });
 
@@ -7105,6 +7211,7 @@ if (themeBtn && vibePopover) {
     card.addEventListener('click', () => {
       applyVibe(card.dataset.vibe);
       vibePopover.classList.remove('show');
+      themeBtn.setAttribute('aria-expanded', 'false');
       notify(`✨ Switched vibe to ${card.querySelector('strong').textContent}`);
     });
   });
@@ -7551,23 +7658,40 @@ initLivingAuraEngine();
       const willOpen = !pop.classList.contains('show');
       document.querySelectorAll('.compact-action-popover.show').forEach(p => p.classList.remove('show'));
       if (willOpen) pop.classList.add('show');
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
     });
     pop.addEventListener('click', (e) => {
-      if (e.target.closest('button')) pop.classList.remove('show');
+      if (e.target.closest('button')) {
+        pop.classList.remove('show');
+        btn.setAttribute('aria-expanded', 'false');
+      }
     });
   };
   wirePopover('#now-more-btn', '#now-more-popover');
   wirePopover('#fs-more-btn', '#fs-more-popover');
   document.addEventListener('click', () => {
     document.querySelectorAll('.compact-action-popover.show').forEach(p => p.classList.remove('show'));
+    $('#now-more-btn')?.setAttribute('aria-expanded', 'false');
+    $('#fs-more-btn')?.setAttribute('aria-expanded', 'false');
   });
 
-  // 3. Instant Live Topbar Search Dropdown (visible feedback from ANY view)
+  // 3. Instant Live Topbar Search Dropdown (visible feedback from ANY view + full keyboard nav)
   const searchInput = $('#search');
   const dropdown = $('#topbar-search-dropdown');
   const searchAnchor = searchInput?.closest('.topbar-search-anchor');
   if (searchInput && dropdown) {
-    const hideDropdown = () => dropdown.classList.add('hidden');
+    let activeIdx = -1;
+    const hideDropdown = () => {
+      dropdown.classList.add('hidden');
+      searchInput.setAttribute('aria-expanded', 'false');
+      activeIdx = -1;
+    };
+    const updateActiveItem = (items) => {
+      items.forEach((el, idx) => el.classList.toggle('tsd-active', idx === activeIdx));
+      if (activeIdx >= 0 && items[activeIdx]) {
+        items[activeIdx].scrollIntoView({ block: 'nearest' });
+      }
+    };
     const renderDropdown = () => {
       const raw = (searchInput.value || '').trim();
       if (!raw) {
@@ -7590,7 +7714,7 @@ initLivingAuraEngine();
         html += `<div class="tsd-section-label">In Your Library</div>`;
         html += localMatches.map(t => {
           const art = t.artwork_url ? `<img src="${escapeHtml(t.artwork_url)}" alt="" class="tsd-thumb">` : `<div class="tsd-thumb tsd-thumb-fallback"><i class="ph-fill ph-music-note"></i></div>`;
-          return `<button type="button" class="tsd-item" data-tsd-play="${escapeHtml(t.id)}">
+          return `<button type="button" role="option" class="tsd-item" data-tsd-play="${escapeHtml(t.id)}">
             ${art}
             <span class="tsd-meta">
               <strong>${escapeHtml(t.title || 'Untitled')}</strong>
@@ -7603,13 +7727,15 @@ initLivingAuraEngine();
         html += `<div class="tsd-empty">No local matches for "${safeRaw}"</div>`;
       }
       html += `<div class="tsd-divider"></div>
-        <button type="button" class="tsd-item tsd-action" data-tsd-yt="1">
+        <button type="button" role="option" class="tsd-item tsd-action" data-tsd-yt="1">
           <div class="tsd-thumb tsd-thumb-yt"><i class="ph-fill ph-youtube-logo"></i></div>
           <span class="tsd-meta"><strong>Search YouTube for "${safeRaw}"</strong><span>Explore online catalog</span></span>
           <i class="ph-bold ph-arrow-right tsd-play-icon"></i>
         </button>`;
       dropdown.innerHTML = html;
       dropdown.classList.remove('hidden');
+      searchInput.setAttribute('aria-expanded', 'true');
+      activeIdx = -1;
     };
 
     let tsdTimer = null;
@@ -7621,6 +7747,25 @@ initLivingAuraEngine();
       if ((searchInput.value || '').trim()) renderDropdown();
     });
     searchInput.addEventListener('keydown', (e) => {
+      const items = Array.from(dropdown.querySelectorAll('.tsd-item'));
+      const isOpen = !dropdown.classList.contains('hidden') && items.length > 0;
+      if (e.key === 'ArrowDown' && isOpen) {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % items.length;
+        updateActiveItem(items);
+        return;
+      }
+      if (e.key === 'ArrowUp' && isOpen) {
+        e.preventDefault();
+        activeIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
+        updateActiveItem(items);
+        return;
+      }
+      if (e.key === 'Enter' && isOpen && activeIdx >= 0 && items[activeIdx]) {
+        e.preventDefault();
+        items[activeIdx].click();
+        return;
+      }
       if (e.key === 'Escape') {
         hideDropdown();
         searchInput.blur();

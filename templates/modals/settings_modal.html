@@ -1,0 +1,170 @@
+<!-- Unified Settings, Integrations & Keyboard Shortcuts Dialog -->
+<dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-dialog-title">
+  <div class="settings-header">
+    <div>
+      <p class="eyebrow">PREFERENCES</p>
+      <h2 id="settings-dialog-title">Settings &amp; Integrations</h2>
+    </div>
+    <button type="button" class="round-action" id="settings-close-btn" aria-label="Close settings">
+      <i class="ph ph-x"></i>
+    </button>
+  </div>
+
+  <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+    <button type="button" class="settings-tab-btn active" role="tab" aria-selected="true" data-settings-tab="integrations">
+      <i class="ph-bold ph-plugs-connected"></i> Integrations
+    </button>
+    <button type="button" class="settings-tab-btn" role="tab" aria-selected="false" data-settings-tab="system">
+      <i class="ph-bold ph-sliders-horizontal"></i> Performance &amp; Storage
+    </button>
+    <button type="button" class="settings-tab-btn" role="tab" aria-selected="false" data-settings-tab="shortcuts">
+      <i class="ph-bold ph-keyboard"></i> Shortcuts
+    </button>
+  </div>
+
+  <div class="settings-body">
+    <!-- TAB 1: Integrations -->
+    <section class="settings-panel" data-settings-panel="integrations" role="tabpanel">
+      <!-- Last.fm Scrobbling Card -->
+      <div class="settings-card">
+        <div class="settings-card-row">
+          <div class="settings-card-meta">
+            <div class="settings-card-icon"><i class="ph-bold ph-radio"></i></div>
+            <div>
+              <h3>Last.fm Scrobbling</h3>
+              <p id="lastfm-desc">Automatically scrobble tracks and update Now Playing on Last.fm.</p>
+            </div>
+          </div>
+          <span class="settings-status-pill" id="lastfm-status-pill">
+            <span class="settings-status-dot"></span>
+            <span id="lastfm-status-text">Checking...</span>
+          </span>
+        </div>
+
+        <div class="settings-btn-row">
+          <button type="button" class="btn-primary" id="lastfm-authorize-btn">
+            <i class="ph-bold ph-arrow-square-out"></i> Connect Last.fm
+          </button>
+          <button type="button" class="btn-secondary hidden" id="lastfm-disconnect-btn">
+            <i class="ph ph-link-break"></i> Disconnect
+          </button>
+        </div>
+
+        <div class="settings-token-row hidden" id="lastfm-token-row">
+          <input
+            type="text"
+            id="lastfm-token-input"
+            class="settings-token-input"
+            placeholder="Paste token from Last.fm authorization URL"
+            autocomplete="off"
+            aria-label="Last.fm authorization token"
+          >
+          <button type="button" class="btn-primary" id="lastfm-token-submit-btn">Verify Token</button>
+        </div>
+        <div class="settings-feedback" id="lastfm-feedback" aria-live="polite"></div>
+      </div>
+
+      <!-- Discord Rich Presence Card -->
+      <div class="settings-card">
+        <div class="settings-card-row">
+          <div class="settings-card-meta">
+            <div class="settings-card-icon"><i class="ph-bold ph-discord-logo"></i></div>
+            <div>
+              <h3>Discord Rich Presence</h3>
+              <p>Broadcast your current track, artist, and listening timer to Discord.</p>
+            </div>
+          </div>
+          <span class="settings-status-pill" id="discord-status-pill">
+            <span class="settings-status-dot"></span>
+            <span id="discord-status-text">Checking...</span>
+          </span>
+        </div>
+        <div class="settings-btn-row">
+          <button type="button" class="btn-secondary" id="discord-toggle-btn">Toggle Discord RPC</button>
+        </div>
+      </div>
+
+      <!-- Quick Workspace Tools -->
+      <div class="settings-card">
+        <div class="settings-card-meta">
+          <div class="settings-card-icon"><i class="ph-bold ph-compass-tool"></i></div>
+          <div>
+            <h3>Quick Controls</h3>
+            <p>Jump straight to server lock, local folders, visual studio, or tour.</p>
+          </div>
+        </div>
+        <div class="settings-quick-grid">
+          <button type="button" class="settings-quick-tile" data-settings-trigger="#sidebar-security-btn">
+            <i class="ph ph-lock-key"></i> <span>Security PIN</span>
+          </button>
+          <button type="button" class="settings-quick-tile" data-settings-trigger="#manage-folders">
+            <i class="ph ph-folder-open"></i> <span>Music Folders</span>
+          </button>
+          <button type="button" class="settings-quick-tile" data-settings-trigger="#sidebar-studio-btn">
+            <i class="ph-fill ph-paint-brush-broad"></i> <span>Studio Theme</span>
+          </button>
+          <button type="button" class="settings-quick-tile" data-settings-trigger="#sidebar-tour-btn">
+            <i class="ph ph-sparkle"></i> <span>Feature Tour</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Performance & Storage -->
+    <section class="settings-panel hidden" data-settings-panel="system" role="tabpanel">
+      <div class="settings-card">
+        <div class="settings-card-row">
+          <div class="settings-card-meta">
+            <div class="settings-card-icon"><i class="ph-bold ph-gauge"></i></div>
+            <div>
+              <h3>Rendering Performance Mode</h3>
+              <p>Eco mode removes heavy backdrop blurs &amp; decorative glow loops for laptops and older GPUs.</p>
+            </div>
+          </div>
+          <div class="settings-segmented" role="group" aria-label="Performance mode">
+            <button type="button" class="settings-seg-btn" data-perf-mode="auto">Auto</button>
+            <button type="button" class="settings-seg-btn" data-perf-mode="high">High</button>
+            <button type="button" class="settings-seg-btn" data-perf-mode="low">Eco</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-row">
+          <div class="settings-card-meta">
+            <div class="settings-card-icon"><i class="ph-bold ph-database"></i></div>
+            <div>
+              <h3>Stream Cache</h3>
+              <p id="cache-stats-text">Checking cached audio streams...</p>
+            </div>
+          </div>
+          <button type="button" class="btn-secondary" id="settings-clear-cache-btn">
+            <i class="ph ph-trash"></i> Clear Cache
+          </button>
+        </div>
+        <div class="settings-feedback" id="cache-feedback" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Keyboard Shortcuts -->
+    <section class="settings-panel hidden" data-settings-panel="shortcuts" role="tabpanel">
+      <div class="settings-shortcuts-grid">
+        <div class="shortcut-row"><span>Command Palette</span><kbd>Ctrl + K</kbd></div>
+        <div class="shortcut-row"><span>Settings &amp; Shortcuts</span><kbd>Ctrl + , / ?</kbd></div>
+        <div class="shortcut-row"><span>Play / Pause</span><kbd>Space</kbd></div>
+        <div class="shortcut-row"><span>Mute / Unmute</span><kbd>M</kbd></div>
+        <div class="shortcut-row"><span>Seek -5s / +5s</span><kbd>← / →</kbd></div>
+        <div class="shortcut-row"><span>Volume Down / Up</span><kbd>↓ / ↑</kbd></div>
+        <div class="shortcut-row"><span>Next / Previous</span><kbd>N / P</kbd></div>
+        <div class="shortcut-row"><span>Shuffle Toggle</span><kbd>S</kbd></div>
+        <div class="shortcut-row"><span>Cycle Repeat</span><kbd>R</kbd></div>
+        <div class="shortcut-row"><span>Toggle Lyrics</span><kbd>L</kbd></div>
+        <div class="shortcut-row"><span>Karaoke / Vocal Cut</span><kbd>K</kbd></div>
+        <div class="shortcut-row"><span>Auto-DJ Transition</span><kbd>D</kbd></div>
+        <div class="shortcut-row"><span>Fullscreen Player</span><kbd>F</kbd></div>
+        <div class="shortcut-row"><span>Cycle Visualizer</span><kbd>V</kbd></div>
+        <div class="shortcut-row"><span>Close Modals / Overlay</span><kbd>Esc</kbd></div>
+      </div>
+    </section>
+  </div>
+</dialog>

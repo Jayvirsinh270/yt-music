@@ -299,7 +299,7 @@ function initCyberEngine() {
   cyberCanvas = document.getElementById('fs-cyber-canvas');
   if (!cyberCanvas) return;
   cyberCtx = cyberCanvas.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, document.documentElement.classList.contains('perf-lite') ? 1 : 1.5);
   const rect = cyberCanvas.getBoundingClientRect();
   const w = rect.width > 0 ? rect.width : Math.min(760, window.innerWidth * 0.85);
   const h = rect.height > 0 ? rect.height : Math.min(480, window.innerHeight * 0.65);
@@ -359,9 +359,8 @@ function renderCyberFrame(bass, mid, treble, audioData) {
   }
   cyberCtx.restore();
 
-  // 2. Triple Neon Audio-Reactive Wave Ribbons
-  const docStyle = typeof getComputedStyle !== 'undefined' ? getComputedStyle(document.documentElement) : null;
-  const accentColor = (docStyle && docStyle.getPropertyValue('--accent').trim()) || '#e5a95d';
+  // 2. Triple Neon Audio-Reactive Wave Ribbons (fast 2-pass glow, zero shadowBlur lag)
+  const accentColor = '#e5a95d';
 
   const ribbons = [
     { color: accentColor, amplitude: 50 + bass * 80, freq: 0.012, offset: 0, alpha: 0.85, width: 3 },
@@ -372,7 +371,7 @@ function renderCyberFrame(bass, mid, treble, audioData) {
   ribbons.forEach(r => {
     cyberCtx.save();
     cyberCtx.beginPath();
-    const points = 70;
+    const points = 56;
     const stepX = w / (points - 1);
 
     for (let i = 0; i < points; i++) {
@@ -390,16 +389,20 @@ function renderCyberFrame(bass, mid, treble, audioData) {
       else cyberCtx.lineTo(x, y);
     }
 
+    // Soft wide outer glow stroke (GPU-cheap replacement for shadowBlur)
     cyberCtx.strokeStyle = r.color;
+    cyberCtx.globalAlpha = 0.24 + bass * 0.16;
+    cyberCtx.lineWidth = r.width * 3.4;
+    cyberCtx.stroke();
+    // Crisp core neon ribbon
+    cyberCtx.globalAlpha = r.alpha;
     cyberCtx.lineWidth = r.width;
-    cyberCtx.shadowColor = r.color;
-    cyberCtx.shadowBlur = 14 + bass * 12;
     cyberCtx.stroke();
     cyberCtx.restore();
   });
 
   // 3. Neon Sparks (shoot upwards on treble peaks)
-  if (treble > 0.35 && cyberParticles.length < 60) {
+  if (treble > 0.35 && cyberParticles.length < 48) {
     cyberParticles.push({
       x: Math.random() * w,
       y: horizonY,
@@ -422,10 +425,12 @@ function renderCyberFrame(bass, mid, treble, audioData) {
     }
 
     cyberCtx.beginPath();
+    cyberCtx.arc(p.x, p.y, p.size * 2.1, 0, Math.PI * 2);
+    cyberCtx.fillStyle = `rgba(0, 229, 255, ${(p.alpha * 0.28).toFixed(3)})`;
+    cyberCtx.fill();
+    cyberCtx.beginPath();
     cyberCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    cyberCtx.fillStyle = `rgba(0, 229, 255, ${p.alpha})`;
-    cyberCtx.shadowColor = '#00e5ff';
-    cyberCtx.shadowBlur = 6;
+    cyberCtx.fillStyle = `rgba(0, 229, 255, ${p.alpha.toFixed(3)})`;
     cyberCtx.fill();
   }
 }
@@ -456,7 +461,7 @@ function resizeVisualizerCanvases() {
   }
   const cyberC = cyberCanvas || document.getElementById('fs-cyber-canvas');
   if (cyberC && cyberC.clientWidth > 0) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, document.documentElement.classList.contains('perf-lite') ? 1 : 1.5);
     const targetW = Math.round(cyberC.clientWidth * dpr);
     const targetH = Math.round(cyberC.clientHeight * dpr);
     if (cyberC.width !== targetW || cyberC.height !== targetH) {
@@ -492,7 +497,8 @@ function startAudioVisualizer() {
   const modernArt = $('#fs-modern-art');
 
   function renderFrame() {
-    if (document.hidden || audio.paused || !analyser) {
+    const fsOpen = Boolean(fsPlayer && fsPlayer.classList.contains('open'));
+    if (document.hidden || !fsOpen || audio.paused || !analyser) {
       waveBars.forEach(b => { b.style.height = '16px'; b.style.opacity = '0.35'; b.style.boxShadow = 'none'; });
       if (auraCore) auraCore.style.transform = 'scale(1)';
       if (haloCtx && haloCanvas) {
@@ -724,14 +730,16 @@ function renderMotionToContext(ctx, w, h, isFullscreen = false) {
         p.life = 0;
       }
       const alpha = Math.max(0, 1 - (p.life / p.maxLife));
-      ctx.fillStyle = `hsla(${p.hue}, 100%, 65%, ${alpha})`;
-      ctx.shadowColor = `hsl(${p.hue}, 100%, 50%)`;
-      ctx.shadowBlur = 12;
+      // Soft outer halo circle (10x faster than per-particle shadowBlur on low-end GPUs)
+      ctx.fillStyle = `hsla(${p.hue}, 100%, 58%, ${(alpha * 0.24).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `hsla(${p.hue}, 100%, 68%, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
     });
-    ctx.shadowBlur = 0;
 
   } else if (motionPreset === 'lofi' || motionPreset === 'tokyo_night') {
     const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
@@ -905,27 +913,42 @@ function startMotionAnimationLoop() {
   motionAnimId = null;
 
   if (document.hidden) return;
+  const dashVisible = Boolean(motionCanvas && !motionCanvas.classList.contains('hidden'));
+  const fsVisible = Boolean(fsMotionCanvas && !fsMotionCanvas.classList.contains('hidden'));
+  if (!dashVisible && !fsVisible) return;
 
-  function frame() {
+  let lastFrame = 0;
+  function frame(now) {
     if (document.hidden) {
       motionAnimId = null;
       return;
     }
 
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-
-    // Render on dashboard motion canvas if visible
-    if (motionCanvas && !motionCanvas.classList.contains('hidden')) {
-      renderMotionToContext(motionCtx, w, h, false);
-    }
-
-    // Render on fullscreen motion canvas if visible
-    if (fsMotionCanvas && !fsMotionCanvas.classList.contains('hidden')) {
-      renderMotionToContext(fsMotionCtx, w, h, true);
+    const showDash = Boolean(motionCanvas && !motionCanvas.classList.contains('hidden'));
+    const showFs = Boolean(fsMotionCanvas && !fsMotionCanvas.classList.contains('hidden'));
+    // Stop immediately if neither canvas is visible — 0% idle CPU/GPU!
+    if (!showDash && !showFs) {
+      motionAnimId = null;
+      return;
     }
 
     motionAnimId = requestAnimationFrame(frame);
+    const minInterval = document.documentElement.classList.contains('perf-lite') ? 50 : 28;
+    if (lastFrame && now - lastFrame < minInterval) return;
+    lastFrame = now;
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const fsOpen = Boolean(document.getElementById('fs-player')?.classList.contains('open'));
+
+    // Skip dashboard motion canvas when fullscreen player completely covers it
+    if (showDash && !fsOpen) {
+      renderMotionToContext(motionCtx, w, h, false);
+    }
+
+    if (showFs && fsOpen) {
+      renderMotionToContext(fsMotionCtx, w, h, true);
+    }
   }
 
   motionAnimId = requestAnimationFrame(frame);

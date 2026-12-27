@@ -62,28 +62,18 @@ window.LinusLastFM = (() => {
   }
 
   async function startAuth() {
-    const resp = await fetch('/api/lastfm/auth-url');
+    if (window.LinusSettings?.open) {
+      window.LinusSettings.open('integrations');
+      return;
+    }
+    const resp = await fetch('/api/lastfm/auth-url', { credentials: 'same-origin' });
     const data = await resp.json();
     if (data.error) {
-      alert('Last.fm: ' + data.error);
+      window.showToast?.(`Last.fm: ${data.error}`);
       return;
     }
-    window.open(data.auth_url, '_blank');
-    const token = prompt('Authorize Linus on Last.fm, then paste the token parameter here:');
-    if (!token) return;
-
-    const connectResp = await fetch('/api/lastfm/connect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: token.trim() }),
-    });
-    const result = await connectResp.json();
-    if (result.error) {
-      alert('Last.fm Error: ' + result.error);
-      return;
-    }
-    alert('Connected to Last.fm as ' + result.username);
-    await fetchStatus();
+    window.open(data.auth_url, '_blank', 'noopener,noreferrer');
+    window.showToast?.('Authorize Linus on Last.fm, then paste the token in Settings → Integrations.');
   }
 
   document.addEventListener('DOMContentLoaded', () => {

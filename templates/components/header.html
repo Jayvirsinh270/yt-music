@@ -3,16 +3,16 @@
           <!-- Mobile Hamburger Toggle -->
           <button class="round-action mobile-menu-btn" id="mobile-menu-btn" title="Menu" aria-label="Toggle navigation menu"><i class="ph ph-list"></i></button>
           
-          <div class="topbar-search-anchor">
+          <search class="topbar-search-anchor" aria-label="Library and YouTube search">
             <div class="topbar-search" id="topbar-search-wrap">
               <i class="ph ph-magnifying-glass" id="topbar-search-icon" title="Search Spotlight (Ctrl+K)"></i>
               <input 
                 id="search" 
                 name="music_sanctuary_search_query"
-                type="text" 
+                type="search" 
                 value=""
                 placeholder="Search tracks, artists or Ctrl+K..." 
-                autocomplete="one-time-code" 
+                autocomplete="off" 
                 autocorrect="off" 
                 autocapitalize="off" 
                 spellcheck="false"
@@ -20,12 +20,16 @@
                 data-1p-ignore="true"
                 data-bwignore="true"
                 data-form-type="other"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="topbar-search-dropdown"
                 aria-label="Search tracks and artists"
               >
               <kbd class="search-kbd-hint" id="search-kbd-shortcut" title="Open Spotlight Command Palette (Ctrl+K)">Ctrl + K</kbd>
             </div>
             <div class="topbar-search-dropdown hidden" id="topbar-search-dropdown" role="listbox" aria-label="Instant search results"></div>
-          </div>
+          </search>
         </div>
         
         <div class="topbar-actions">
@@ -49,7 +53,7 @@
 
           <!-- Vibe & Atmosphere Palette Switcher -->
           <div class="vibe-switcher-wrapper">
-            <button class="round-action" id="theme-button" title="Atmospheric Moods & Vibes" aria-label="Choose atmospheric vibe">
+            <button class="round-action" id="theme-button" title="Atmospheric Moods & Vibes" aria-label="Choose atmospheric vibe" aria-haspopup="true" aria-expanded="false" aria-controls="vibe-popover">
               <i class="ph-fill ph-palette"></i>
             </button>
 

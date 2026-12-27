@@ -1,8 +1,6 @@
 # Linus Music Player — Docker Compose
-# Run with: docker-compose up
-# Or detached: docker-compose up -d
-
-version: "3.9"
+# Run with: docker compose up
+# Or detached: docker compose up -d
 
 services:
   linus:
@@ -25,7 +23,8 @@ services:
       # Uncomment to enable authenticated YouTube access:
       # - YOUTUBE_COOKIE_FILE=/app/cookies.txt
     env_file:
-      - .env
+      - path: .env
+        required: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health')"]
       interval: 30s

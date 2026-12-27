@@ -7,17 +7,24 @@
  *  - Audio/media/video: Network-only (streaming)
  */
 
-const CACHE_NAME = 'linus-shell-v4';
+const CACHE_NAME = 'linus-shell-v6';
 
 const SHELL_URLS = [
-  '/',
+  '/static/tokens.css',
   '/static/styles.css',
   '/static/dj_styles.css',
   '/static/tour.css',
+  '/static/artist_hub.css',
+  '/static/auth.css',
+  '/static/podcasts.css',
+  '/static/onboarding.css',
   '/static/eclipse.css',
+  '/static/settings.css',
   '/static/app.js',
   '/static/dj_engine.js',
   '/static/dj_ui.js',
+  '/static/connect.js',
+  '/static/waveform.js',
   '/static/youtube.js',
   '/static/audio_dsp.js',
   '/static/keyboard.js',
@@ -30,6 +37,12 @@ const SHELL_URLS = [
   '/static/discord_rpc.js',
   '/static/smart_playlists.js',
   '/static/tour.js',
+  '/static/lastfm.js',
+  '/static/artist_hub.js',
+  '/static/auth.js',
+  '/static/podcasts.js',
+  '/static/onboarding.js',
+  '/static/settings.js',
   '/static/manifest.json',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
@@ -87,7 +100,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with Cache fallback for app shell to prevent stale cached code
+  // Do not cache UA-switched HTML root shell across desktop/mobile clients
+  if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/mobile' || url.pathname === '/m') {
+    return;
+  }
+
+  // Network-first with Cache fallback for static app shell assets
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -97,6 +115,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request))
+      .catch(() => caches.match(request, { ignoreSearch: true }))
   );
 });

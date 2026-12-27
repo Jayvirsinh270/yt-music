@@ -40,6 +40,9 @@
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
+}
+
+button, nav, .ctrl-btn, .vibe-chip, .segment-btn, .action-pill-btn {
   user-select: none;
   -webkit-user-select: none;
 }

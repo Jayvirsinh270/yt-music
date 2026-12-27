@@ -53,7 +53,7 @@
                     <span>TEMPO</span>
                     <span class="pitch-reset-btn" id="pitch-reset-a" title="Reset tempo to 100%">RESET</span>
                   </div>
-                  <input type="range" class="pitch-slider-vertical" id="pitch-a" min="0" max="100" value="50">
+                  <input type="range" class="pitch-slider-vertical" id="pitch-a" min="0" max="100" value="50" aria-label="Deck A tempo">
                   <div class="pitch-bend-group">
                     <button class="pitch-nudge-btn" id="pitch-nudge-down-a" title="Pitch Nudge -">◀ BEND</button>
                     <button class="pitch-nudge-btn" id="pitch-nudge-up-a" title="Pitch Nudge +">BEND ▶</button>
@@ -63,9 +63,9 @@
 
               <!-- Transport Controls -->
               <div class="deck-transport-row">
-                <button class="transport-btn btn-play" id="play-a"><i class="ph-bold ph-play"></i> PLAY</button>
-                <button class="transport-btn btn-cue" id="cue-a"><i class="ph-bold ph-stop"></i> CUE</button>
-                <button class="transport-btn btn-sync" id="sync-a"><i class="ph-bold ph-arrows-merge"></i> SYNC</button>
+                <button class="transport-btn btn-play" id="play-a" aria-label="Play or pause Deck A"><i class="ph-bold ph-play"></i> PLAY</button>
+                <button class="transport-btn btn-cue" id="cue-a" aria-label="Cue Deck A"><i class="ph-bold ph-stop"></i> CUE</button>
+                <button class="transport-btn btn-sync" id="sync-a" aria-label="Sync Deck A BPM to Deck B"><i class="ph-bold ph-arrows-merge"></i> SYNC</button>
               </div>
 
               <!-- Hot Cues & Loops -->
@@ -99,7 +99,7 @@
                 <span class="mixer-label">PRO MIXER</span>
                 <div class="mixer-master-knob-box">
                   <span class="dj-knob-label">MASTER</span>
-                  <input type="range" id="master-vol-knob" min="0" max="1.5" step="0.05" value="1.0" style="width:70px;cursor:pointer;">
+                  <input type="range" id="master-vol-knob" min="0" max="1.5" step="0.05" value="1.0" style="width:70px;cursor:pointer;" aria-label="Master volume">
                 </div>
               </div>
 
@@ -137,7 +137,7 @@
                   </div>
                   <!-- Upfader & VU Meter -->
                   <div class="fader-vu-group">
-                    <input type="range" orient="vertical" class="channel-upfader-vertical" id="upfader-a" min="0" max="1" step="0.02" value="1">
+                    <input type="range" orient="vertical" class="channel-upfader-vertical" id="upfader-a" min="0" max="1" step="0.02" value="1" aria-label="Channel A volume fader">
                     <div class="vu-meter-ladder" id="vu-meter-a">
                       <div class="vu-segment"></div><div class="vu-segment"></div>
                       <div class="vu-segment"></div><div class="vu-segment"></div>
@@ -181,7 +181,7 @@
                   </div>
                   <!-- Upfader & VU Meter -->
                   <div class="fader-vu-group">
-                    <input type="range" orient="vertical" class="channel-upfader-vertical" id="upfader-b" min="0" max="1" step="0.02" value="1">
+                    <input type="range" orient="vertical" class="channel-upfader-vertical" id="upfader-b" min="0" max="1" step="0.02" value="1" aria-label="Channel B volume fader">
                     <div class="vu-meter-ladder" id="vu-meter-b">
                       <div class="vu-segment"></div><div class="vu-segment"></div>
                       <div class="vu-segment"></div><div class="vu-segment"></div>
@@ -197,13 +197,13 @@
               <div class="crossfader-section">
                 <div class="crossfader-top-row">
                   <span class="crossfader-label">CROSSFADER</span>
-                  <select class="crossfader-curve-select" id="crossfader-curve-select">
+                  <select class="crossfader-curve-select" id="crossfader-curve-select" aria-label="Crossfader curve">
                     <option value="smooth">Smooth (Equal Power)</option>
                     <option value="linear">Linear</option>
                     <option value="scratch">Scratch Cut (Turntable)</option>
                   </select>
                 </div>
-                <input type="range" class="crossfader-slider" id="dj-crossfader" min="-1" max="1" step="0.02" value="0">
+                <input type="range" class="crossfader-slider" id="dj-crossfader" min="-1" max="1" step="0.02" value="0" aria-label="Deck A and Deck B crossfader">
                 <div class="crossfader-labels-row">
                   <span class="cf-label-a">DECK A</span>
                   <span style="color:var(--text-muted);font-size:11px;">CENTER (X)</span>
@@ -244,7 +244,7 @@
                     <span>TEMPO</span>
                     <span class="pitch-reset-btn" id="pitch-reset-b" title="Reset tempo to 100%">RESET</span>
                   </div>
-                  <input type="range" class="pitch-slider-vertical" id="pitch-b" min="0" max="100" value="50">
+                  <input type="range" class="pitch-slider-vertical" id="pitch-b" min="0" max="100" value="50" aria-label="Deck B tempo">
                   <div class="pitch-bend-group">
                     <button class="pitch-nudge-btn" id="pitch-nudge-down-b" title="Pitch Nudge -">◀ BEND</button>
                     <button class="pitch-nudge-btn" id="pitch-nudge-up-b" title="Pitch Nudge +">BEND ▶</button>
@@ -254,9 +254,9 @@
 
               <!-- Transport Controls -->
               <div class="deck-transport-row">
-                <button class="transport-btn btn-play" id="play-b"><i class="ph-bold ph-play"></i> PLAY</button>
-                <button class="transport-btn btn-cue" id="cue-b"><i class="ph-bold ph-stop"></i> CUE</button>
-                <button class="transport-btn btn-sync" id="sync-b"><i class="ph-bold ph-arrows-merge"></i> SYNC</button>
+                <button class="transport-btn btn-play" id="play-b" aria-label="Play or pause Deck B"><i class="ph-bold ph-play"></i> PLAY</button>
+                <button class="transport-btn btn-cue" id="cue-b" aria-label="Cue Deck B"><i class="ph-bold ph-stop"></i> CUE</button>
+                <button class="transport-btn btn-sync" id="sync-b" aria-label="Sync Deck B BPM to Deck A"><i class="ph-bold ph-arrows-merge"></i> SYNC</button>
               </div>
 
               <!-- Hot Cues & Loops -->
@@ -305,7 +305,7 @@
                 </div>
                 <div class="fx-wetdry-group">
                   <span>WET / DRY</span>
-                  <input type="range" class="fx-wetdry-slider" id="fx-wetdry" min="0" max="1" step="0.05" value="0.35">
+                  <input type="range" class="fx-wetdry-slider" id="fx-wetdry" min="0" max="1" step="0.05" value="0.35" aria-label="Master effects wet dry mix">
                 </div>
               </div>
             </div>
@@ -350,10 +350,10 @@
           <div class="dj-modal-card">
             <div class="dj-modal-header">
               <div class="dj-modal-title">Load Audio to <span id="dj-modal-deck-badge" style="color:var(--accent);">Deck</span></div>
-              <button class="dj-modal-close-btn" id="dj-modal-close"><i class="ph ph-x"></i></button>
+              <button class="dj-modal-close-btn" id="dj-modal-close" aria-label="Close track picker"><i class="ph ph-x"></i></button>
             </div>
             <div class="dj-modal-search">
-              <input type="search" id="dj-modal-search-input" placeholder="Search track by title, artist, or album...">
+              <input type="search" id="dj-modal-search-input" placeholder="Search track by title, artist, or album..." aria-label="Search tracks to load onto deck">
             </div>
             <div class="dj-modal-list" id="dj-modal-list"></div>
           </div>

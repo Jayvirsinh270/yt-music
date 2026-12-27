@@ -154,29 +154,22 @@
           </div>
         </div>
 
-        <!-- FOLDER 3: Fullscreen Folder Background Slideshow & Dynamic Cycle -->
+        <!-- FOLDER 3: Fullscreen Folder Background Slideshow & Dynamic Cycle (Full Live Controls) -->
         <div class="subfolder-view fs-subfolder-view hidden" id="fs-subfolder-slideshow">
           <div class="studio-section-title">
             <span>📁 Fullscreen Folder Wallpaper Slideshow</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="badge" id="fs-slideshow-active-badge" style="display:none;background:rgba(229,169,93,0.18);color:var(--accent);border:1px solid var(--accent);padding:3px 10px;border-radius:100px;font-size:12px;font-weight:600;">
+                <i class="ph-fill ph-play-circle"></i> Active in Fullscreen
+              </span>
+              <button type="button" class="btn-primary btn-sm" id="fs-btn-activate-slideshow">
+                <i class="ph-fill ph-play-circle"></i> Activate in Fullscreen
+              </button>
+            </div>
           </div>
 
-          <div class="folder-slideshow-dropzone">
-            <div class="dropzone-icon-box">
-              <i class="ph-fill ph-folder-notch-open"></i>
-            </div>
-            <div class="dropzone-text-group">
-              <h3>Fullscreen Folder Wallpaper Slideshow</h3>
-              <p class="muted">Uses your selected PC wallpaper folder in uncompressed 4K resolution. Matches the main dashboard slideshow with synchronized transitions, music sync, and Ken Burns drift.</p>
-            </div>
-            <div class="dropzone-actions-row">
-              <button type="button" class="btn-primary" id="fs-btn-activate-slideshow">
-                <i class="ph-fill ph-play-circle"></i> Activate Folder Slideshow in Fullscreen
-              </button>
-              <button type="button" class="btn-secondary" id="fs-btn-manage-slideshow">
-                <i class="ph ph-sliders"></i> Open Slideshow Settings
-              </button>
-            </div>
-          </div>
+          <!-- Shared live Folder Dropzone, Controls Deck & Thumbnail Explorer mount here when Fullscreen Studio is open -->
+          <div id="fs-slideshow-mount"></div>
         </div>
 
         <!-- OUTSIDE FOLDERS: Fullscreen Custom Upload Deck -->

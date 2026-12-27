@@ -43,6 +43,49 @@
   let lastAckCmdId = null;
   let pollIntervalId = null;
   let heartbeatIntervalId = null;
+  let sseSource = null;
+
+  function stopPollingFallback() {
+    if (pollIntervalId) {
+      clearInterval(pollIntervalId);
+      pollIntervalId = null;
+    }
+  }
+
+  function startPollingFallback() {
+    if (pollIntervalId) return;
+    pollIntervalId = setInterval(pollCommands, 3500);
+  }
+
+  function startEventStream() {
+    if (typeof EventSource === 'undefined') {
+      startPollingFallback();
+      return;
+    }
+    try {
+      if (sseSource) sseSource.close();
+      const url = `/api/connect/stream?device_id=${encodeURIComponent(deviceId)}`;
+      sseSource = new EventSource(url);
+      sseSource.onopen = () => stopPollingFallback();
+      sseSource.onmessage = (event) => {
+        if (!event.data) return;
+        try {
+          const data = JSON.parse(event.data);
+          const cmds = data.commands || [];
+          for (const cmd of cmds) {
+            lastAckCmdId = cmd.cmd_id;
+            handleIncomingCommand(cmd);
+          }
+        } catch (_) {}
+      };
+      sseSource.onerror = () => {
+        // Fall back smoothly to HTTP polling while EventSource retries
+        startPollingFallback();
+      };
+    } catch (_) {
+      startPollingFallback();
+    }
+  }
 
   // 2. Heartbeat Ping
   async function sendHeartbeat() {
@@ -309,7 +352,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     sendHeartbeat();
     heartbeatIntervalId = setInterval(sendHeartbeat, 25000);
-    pollIntervalId = setInterval(pollCommands, 2500);
+    // Prefer real-time SSE push; falls back to HTTP polling automatically if unavailable
+    startEventStream();
 
     // Audio element hookups
     const audioEl = document.getElementById('audio');

@@ -56,12 +56,11 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 ## 📸 Screenshots & Demo
 
 <p align="center">
-  <img src="docs/screenshots/hero-player.png" alt="Linus Music Player Desktop Interface" width="100%" />
+  <img src="docs/screenshots/Screenshot%202026-12-02%20104721.png" alt="Linus Music Player Cinema Mode Interface" width="100%" />
 </p>
 
-| Cinema Mode & Visualizer Showcase | Cinema Stage — Synchronized Lyrics |
+| Cinema Stage — Anime Backdrop | Cinema Stage — Fullscreen View |
 |:---:|:---:|
-| ![Cinema Mode Showcase](docs/screenshots/cinema-lyrics.png) | ![Cinema Stage Lyrics](docs/screenshots/Screenshot%202026-12-02%20104721.png) |
 | ![Cinema Stage Anime Backdrop](docs/screenshots/Screenshot%202026-12-02%20105140.png) | ![Cinema Stage Fullscreen View](docs/screenshots/Screenshot%202026-12-02%20105215.png) |
 
 ---
@@ -106,7 +105,7 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 
 ### 📱 Ecosystem & Privacy
 * **Progressive Web App (PWA):** Installable on iOS, iPadOS, Android, macOS, and Windows with offline caching.
-* **Linus Connect (Remote Control):** Real-time web socket sync across multiple browser tabs and devices.
+* **Linus Connect (Remote Control):** Multi-worker safe SQLite-backed sync with Server-Sent Events (`/api/connect/stream`) and HTTP polling fallback across browser tabs and devices.
 * **Passcode PIN Protection:** Lock your private server behind an optional secure passcode overlay.
 * **Discord Rich Presence:** Broadcast your currently playing tracks, album art, and timestamps directly to Discord.
 * **Last.fm Scrobbler:** Native 2.0 API integration to scrobble tracks automatically in real-time.
@@ -356,6 +355,7 @@ Navigate and control playback instantly from anywhere in the app:
 | Shortcut | Action |
 |:---|:---|
 | <kbd>Ctrl</kbd> + <kbd>K</kbd> / <kbd>Cmd</kbd> + <kbd>K</kbd> | Open Universal Spotlight Command Palette |
+| <kbd>Ctrl</kbd> + <kbd>,</kbd> / <kbd>?</kbd> | Open Settings &amp; Integrations / Keyboard Shortcuts Cheat Sheet |
 | <kbd>/</kbd> | Focus Universal Search |
 | <kbd>Space</kbd> | Play / Pause playback |
 | <kbd>M</kbd> | Mute / Unmute sound |

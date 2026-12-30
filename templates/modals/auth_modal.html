@@ -8,6 +8,7 @@
     <p class="lock-subtitle">This music server is passcode protected</p>
 
     <form id="lock-form" class="lock-form" onsubmit="return false;">
+      <input type="text" name="username" value="linus" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true">
       <div class="lock-input-wrap">
         <input type="password" id="lock-pin-input" class="lock-input" placeholder="Enter PIN / Passcode" autocomplete="current-password">
         <button type="submit" id="lock-submit-btn" class="lock-submit-btn"><i class="ph-bold ph-arrow-right"></i></button>
@@ -27,26 +28,27 @@
     <button class="round-action" id="pin-settings-close"><i class="ph ph-x"></i></button>
   </div>
 
-  <div class="pin-settings-body" style="padding: 10px 0 20px 0;">
+  <form id="pin-settings-form" class="pin-settings-body" style="padding: 10px 0 20px 0;" autocomplete="off" onsubmit="return false;">
+    <input type="text" name="username" value="linus" autocomplete="username" class="sr-only" tabindex="-1" aria-hidden="true">
     <p class="muted text-sm mb-4">
       Protect your Linus music player from unauthorized playback control or playlist modifications when running on LAN or Docker.
     </p>
 
     <div class="field-group mb-3">
-      <label>Current Passcode (leave empty if none is set)</label>
-      <input type="password" id="pin-current-input" class="field-input" placeholder="Current passcode">
+      <label for="pin-current-input">Current Passcode (leave empty if none is set)</label>
+      <input type="password" id="pin-current-input" class="field-input" placeholder="Current passcode" autocomplete="current-password">
     </div>
 
     <div class="field-group mb-4">
-      <label>New Passcode (leave empty to disable protection)</label>
-      <input type="password" id="pin-new-input" class="field-input" placeholder="Enter new passcode (e.g. 1234)">
+      <label for="pin-new-input">New Passcode (leave empty to disable protection)</label>
+      <input type="password" id="pin-new-input" class="field-input" placeholder="Enter new passcode (e.g. 1234)" autocomplete="new-password">
     </div>
 
     <div id="pin-settings-status" class="text-sm mb-3"></div>
 
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <button class="btn-primary" id="pin-save-btn"><i class="ph-bold ph-check"></i> Save Passcode</button>
-      <button class="soft-button" id="pin-logout-btn" style="color:#ef4444;"><i class="ph ph-sign-out"></i> Lock Now</button>
+      <button type="button" class="btn-primary" id="pin-save-btn"><i class="ph-bold ph-check"></i> Save Passcode</button>
+      <button type="button" class="soft-button" id="pin-logout-btn" style="color:#ef4444;"><i class="ph ph-sign-out"></i> Lock Now</button>
     </div>
-  </div>
+  </form>
 </dialog>

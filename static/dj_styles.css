@@ -731,7 +731,6 @@
 }
 
 .channel-upfader-vertical {
-  -webkit-appearance: slider-vertical;
   appearance: none;
   writing-mode: vertical-lr;
   direction: rtl;

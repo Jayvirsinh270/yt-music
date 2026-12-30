@@ -44,6 +44,12 @@
   let pollIntervalId = null;
   let heartbeatIntervalId = null;
   let sseSource = null;
+  let isPageUnloading = false;
+
+  function isLocalAudioPlaying() {
+    const audioEl = document.getElementById('audio');
+    return Boolean(audioEl && !audioEl.paused && audioEl.src);
+  }
 
   function stopPollingFallback() {
     if (pollIntervalId) {
@@ -52,18 +58,31 @@
     }
   }
 
-  function startPollingFallback() {
-    if (pollIntervalId) return;
-    pollIntervalId = setInterval(pollCommands, 3500);
+  function startPollingFallback(intervalMs = 3500) {
+    if (pollIntervalId || isPageUnloading) return;
+    pollIntervalId = setInterval(pollCommands, intervalMs);
+  }
+
+  function stopEventStream(keepPollIfPlaying = false) {
+    if (sseSource) {
+      try { sseSource.close(); } catch (_) {}
+      sseSource = null;
+    }
+    if (keepPollIfPlaying && isLocalAudioPlaying() && !isPageUnloading) {
+      startPollingFallback(5000);
+    } else {
+      stopPollingFallback();
+    }
   }
 
   function startEventStream() {
+    if (isPageUnloading || document.hidden) return;
     if (typeof EventSource === 'undefined') {
       startPollingFallback();
       return;
     }
     try {
-      if (sseSource) sseSource.close();
+      stopEventStream(false);
       const url = `/api/connect/stream?device_id=${encodeURIComponent(deviceId)}`;
       sseSource = new EventSource(url);
       sseSource.onopen = () => stopPollingFallback();
@@ -79,6 +98,10 @@
         } catch (_) {}
       };
       sseSource.onerror = () => {
+        if (isPageUnloading || document.hidden) {
+          stopEventStream(isLocalAudioPlaying());
+          return;
+        }
         // Fall back smoothly to HTTP polling while EventSource retries
         startPollingFallback();
       };
@@ -89,9 +112,9 @@
 
   // 2. Heartbeat Ping
   async function sendHeartbeat() {
+    if (isPageUnloading) return null;
     try {
-      const audioEl = document.getElementById('audio');
-      const isPlaying = audioEl && !audioEl.paused && Boolean(audioEl.src);
+      const isPlaying = isLocalAudioPlaying();
       
       const res = await fetch('/api/connect/heartbeat', {
         method: 'POST',
@@ -113,6 +136,7 @@
   // 3. Broadcast State
   let _lastBroadcastTime = 0;
   async function broadcastState(force = false) {
+    if (isPageUnloading) return;
     const now = Date.now();
     if (!force && (now - _lastBroadcastTime < 2500)) return;
     _lastBroadcastTime = now;
@@ -354,6 +378,29 @@
     heartbeatIntervalId = setInterval(sendHeartbeat, 25000);
     // Prefer real-time SSE push; falls back to HTTP polling automatically if unavailable
     startEventStream();
+
+    // Release persistent SSE sockets when tab hides or closes so Chrome/Edge never
+    // exhaust the per-origin HTTP/1.1 connection pool or pin Waitress worker threads.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopEventStream(true);
+      } else if (!isPageUnloading) {
+        stopPollingFallback();
+        sendHeartbeat();
+        startEventStream();
+      }
+    });
+
+    const teardownConnect = () => {
+      isPageUnloading = true;
+      if (heartbeatIntervalId) {
+        clearInterval(heartbeatIntervalId);
+        heartbeatIntervalId = null;
+      }
+      stopEventStream(false);
+    };
+    window.addEventListener('pagehide', teardownConnect);
+    window.addEventListener('beforeunload', teardownConnect);
 
     // Audio element hookups
     const audioEl = document.getElementById('audio');

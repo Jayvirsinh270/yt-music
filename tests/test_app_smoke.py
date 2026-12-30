@@ -76,3 +76,25 @@ def test_all_core_blueprint_get_endpoints_and_safe_params(client):
         res = client.get(url)
         assert res.status_code == 200, f"{url} returned {res.status_code}"
         assert res.is_json, f"{url} did not return JSON"
+
+
+def test_no_stale_browser_caching_headers_and_auto_versioning(client):
+    for url in ("/", "/mobile", "/sw.js", "/static/app.js", "/static/styles.css"):
+        res = client.get(url)
+        assert res.status_code == 200
+        cache_ctrl = res.headers.get("Cache-Control", "")
+        assert "no-cache" in cache_ctrl, f"{url} missing no-cache header: {cache_ctrl}"
+
+    sw_res = client.get("/sw.js")
+    assert "no-store" in sw_res.headers.get("Cache-Control", "")
+    sw_text = sw_res.get_data(as_text=True)
+    assert "cache: 'no-cache'" in sw_text
+
+    html = client.get("/").get_data(as_text=True)
+    expected_mtime = int((ROOT / "static" / "app.js").stat().st_mtime)
+    assert f"/static/app.js?v={expected_mtime}" in html
+    assert "updateViaCache: 'none'" in html
+    assert "linus_sw_reset_v8" in html
+    assert "linus_sidebar_pinned" in html
+    assert "deleteDatabase" not in html
+    assert "linus-shell-v8" in sw_text

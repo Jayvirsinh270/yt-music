@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Linus">
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 
   <!-- Fonts & Icons -->
@@ -21,9 +22,9 @@
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
 
   <!-- Shared Design Tokens & Mobile App Styles -->
-  <link rel="stylesheet" href="/static/tokens.css?v=1.0">
-  <link rel="stylesheet" href="/static/mobile.css?v=2.1">
-  <link rel="stylesheet" href="/static/auth.css?v=1.0">
+  <link rel="stylesheet" href="{{ asset_url('tokens.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('mobile.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('auth.css') }}">
 </head>
 <body class="mobile-app">
   <!-- Dynamic Ambient Mesh Backdrop (Apple Music style) -->
@@ -536,7 +537,7 @@
   {% include 'modals/auth_modal.html' %}
 
   <!-- Mobile JavaScript Engine -->
-  <script src="/static/auth.js?v=1.0"></script>
-  <script src="/static/mobile.js?v=2.1"></script>
+  <script src="{{ asset_url('auth.js') }}"></script>
+  <script src="{{ asset_url('mobile.js') }}"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@
  *  - Audio/media/video: Network-only (streaming)
  */
 
-const CACHE_NAME = 'linus-shell-v6';
+const CACHE_NAME = 'linus-shell-v8';
 
 const SHELL_URLS = [
   '/static/tokens.css',
@@ -54,7 +54,9 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME).then((cache) => {
       return Promise.allSettled(
         SHELL_URLS.map((url) =>
-          cache.add(url).catch(() => {})
+          fetch(url, { cache: 'no-cache' })
+            .then((resp) => (resp && resp.ok ? cache.put(url, resp) : null))
+            .catch(() => {})
         )
       );
     })
@@ -105,9 +107,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with Cache fallback for static app shell assets
+  // Network-first (bypassing stale HTTP disk cache) with Cache fallback for offline use
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();

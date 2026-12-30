@@ -464,8 +464,14 @@ function startHoverPreview(el, triggerBtn = null) {
 
   // Don't preview if track is currently playing in main player
   if (audio && !audio.paused) {
-    if (info.id && queue[currentIndex]?.id === info.id) return;
-    if (info.vid && typeof _ytCurrentStreamId !== 'undefined' && _ytCurrentStreamId === info.vid) return;
+    if (info.id && queue[currentIndex]?.id === info.id) {
+      if (typeof notify === 'function') notify('Already playing this track in the main player.');
+      return;
+    }
+    if (info.vid && typeof _ytCurrentStreamId !== 'undefined' && _ytCurrentStreamId === info.vid) {
+      if (typeof notify === 'function') notify('Already playing this track in the main player.');
+      return;
+    }
   }
 
   // Stop previous preview cleanly
@@ -570,6 +576,8 @@ function stopHoverPreview(timedOut = false) {
 }
 
 function initHoverPreview() {
+  if (window._hoverPreviewInitialized) return;
+  window._hoverPreviewInitialized = true;
   updateHoverPreviewUI();
 
   // 1-Click Dedicated 20s Preview Button Handler via Event Delegation
@@ -1090,4 +1098,8 @@ window.run8DSpatialLoop = run8DSpatialLoop;
 window.extractArtworkPalette = extractArtworkPalette;
 window.toggleTrackAudioPreview = toggleTrackAudioPreview;
 window.stopHoverPreview = typeof stopHoverPreview !== 'undefined' ? stopHoverPreview : function() {};
+window.initHoverPreview = initHoverPreview;
+
+// Self-initialize because audio_dsp.js loads after app.js under defer
+initHoverPreview();
 

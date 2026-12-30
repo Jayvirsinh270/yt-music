@@ -13,6 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Linus">
   <meta name="description" content="Your personal self-hosted music hub: local library, YouTube streaming, smart recommendations, synced lyrics and DJ tools.">
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
   
   <!-- Typography & Icons -->
@@ -44,17 +45,17 @@
   </script>
 
   <!-- Shared Design Tokens & Accessibility Foundation -->
-  <link rel="stylesheet" href="/static/tokens.css?v=1.1">
+  <link rel="stylesheet" href="{{ asset_url('tokens.css') }}">
   <!-- Consolidated Stylesheet -->
-  <link rel="stylesheet" href="/static/styles.css?v=8.9">
-  <link rel="stylesheet" href="/static/dj_styles.css?v=1.3">
-  <link rel="stylesheet" href="/static/tour.css?v=1.0">
-  <link rel="stylesheet" href="/static/artist_hub.css?v=1.0">
-  <link rel="stylesheet" href="/static/auth.css?v=1.0">
-  <link rel="stylesheet" href="/static/podcasts.css?v=1.0">
-  <link rel="stylesheet" href="/static/onboarding.css?v=1.2">
-  <link rel="stylesheet" href="/static/eclipse.css?v=1.0">
-  <link rel="stylesheet" href="/static/settings.css?v=1.0">
+  <link rel="stylesheet" href="{{ asset_url('styles.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('dj_styles.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('tour.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('artist_hub.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('auth.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('podcasts.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('onboarding.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('eclipse.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('settings.css') }}">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -160,46 +161,86 @@
   <audio id="audio"></audio>
   <audio id="audio-deck-b"></audio>
 
-  <script defer src="/static/dj_engine.js?v=11.6"></script>
-  <script defer src="/static/dj_ui.js?v=11.6"></script>
-  <script defer src="/static/app.js?v=13.8"></script>
-  <script defer src="/static/connect.js?v=1.0"></script>
-  <script defer src="/static/waveform.js?v=1.1"></script>
-  <script defer src="/static/youtube.js?v=12.0"></script>
-  <script defer src="/static/audio_dsp.js?v=11.9"></script>
-  <script defer src="/static/keyboard.js?v=12.1"></script>
-  <script defer src="/static/command_palette.js?v=12.0"></script>
-  <script defer src="/static/visualizers.js?v=11.8"></script>
-  <script defer src="/static/eclipse.js?v=1.1"></script>
-  <script defer src="/static/fullscreen.js?v=12.0"></script>
-  <script defer src="/static/theme_studio.js?v=11.8"></script>
-  <script defer src="/static/recommendations.js?v=12.0"></script>
-  <script defer src="/static/discord_rpc.js?v=11.6"></script>
-  <script defer src="/static/smart_playlists.js?v=11.6"></script>
-  <script defer src="/static/tour.js?v=12.1"></script>
-  <script defer src="/static/lastfm.js?v=1.0"></script>
-  <script defer src="/static/artist_hub.js?v=1.0"></script>
-  <script defer src="/static/auth.js?v=1.0"></script>
-  <script defer src="/static/podcasts.js?v=1.0"></script>
-  <script defer src="/static/onboarding.js?v=1.3"></script>
-  <script defer src="/static/settings.js?v=1.0"></script>
+  <script defer src="{{ asset_url('dj_engine.js') }}"></script>
+  <script defer src="{{ asset_url('dj_ui.js') }}"></script>
+  <script defer src="{{ asset_url('app.js') }}"></script>
+  <script defer src="{{ asset_url('connect.js') }}"></script>
+  <script defer src="{{ asset_url('waveform.js') }}"></script>
+  <script defer src="{{ asset_url('youtube.js') }}"></script>
+  <script defer src="{{ asset_url('audio_dsp.js') }}"></script>
+  <script defer src="{{ asset_url('keyboard.js') }}"></script>
+  <script defer src="{{ asset_url('command_palette.js') }}"></script>
+  <script defer src="{{ asset_url('visualizers.js') }}"></script>
+  <script defer src="{{ asset_url('eclipse.js') }}"></script>
+  <script defer src="{{ asset_url('fullscreen.js') }}"></script>
+  <script defer src="{{ asset_url('theme_studio.js') }}"></script>
+  <script defer src="{{ asset_url('recommendations.js') }}"></script>
+  <script defer src="{{ asset_url('discord_rpc.js') }}"></script>
+  <script defer src="{{ asset_url('smart_playlists.js') }}"></script>
+  <script defer src="{{ asset_url('tour.js') }}"></script>
+  <script defer src="{{ asset_url('lastfm.js') }}"></script>
+  <script defer src="{{ asset_url('artist_hub.js') }}"></script>
+  <script defer src="{{ asset_url('auth.js') }}"></script>
+  <script defer src="{{ asset_url('podcasts.js') }}"></script>
+  <script defer src="{{ asset_url('onboarding.js') }}"></script>
+  <script defer src="{{ asset_url('settings.js') }}"></script>
 
-  <!-- PWA: Service Worker Registration & Cache Auto-Purge -->
+  <!-- PWA: One-Time Stale SW/Cache Reset (preserves IndexedDB wallpapers) + Auto-Update -->
   <script>
-    if ('serviceWorker' in navigator) {
-      // Purge any stale legacy caches
-      if ('caches' in window) {
-        caches.delete('linus-shell-v1').catch(() => {});
-      }
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
+    (function () {
+      const RESET_KEY = 'linus_sw_reset_v8';
+      let needsReset = false;
+      try {
+        needsReset = !localStorage.getItem(RESET_KEY);
+        if (needsReset) {
+          localStorage.removeItem('linus_sidebar_pinned');
+          localStorage.setItem(RESET_KEY, '1');
+        }
+      } catch (e) {}
+
+      if (!('serviceWorker' in navigator)) return;
+
+      const registerSW = () => {
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let refreshingForUpdate = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || refreshingForUpdate) return;
+          refreshingForUpdate = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
           .then(reg => {
             console.log('[Linus PWA] Service worker registered:', reg.scope);
             reg.update();
           })
           .catch(err => console.warn('[Linus PWA] SW registration failed:', err));
-      });
-    }
+      };
+
+      if (needsReset) {
+        Promise.all([
+          navigator.serviceWorker.getRegistrations().then(regs =>
+            Promise.all(regs.map(r => r.unregister().then(() => true)))
+          ).catch(() => []),
+          ('caches' in window)
+            ? caches.keys().then(keys =>
+                Promise.all(keys.map(k => caches.delete(k).then(() => true)))
+              ).catch(() => [])
+            : Promise.resolve([]),
+        ]).then(([unregResults, cacheResults]) => {
+          const clearedAnything =
+            (Array.isArray(unregResults) && unregResults.some(Boolean)) ||
+            (Array.isArray(cacheResults) && cacheResults.some(Boolean));
+          if (clearedAnything) {
+            window.location.reload();
+            return;
+          }
+          if (document.readyState === 'complete') registerSW();
+          else window.addEventListener('load', registerSW, { once: true });
+        });
+      } else {
+        window.addEventListener('load', registerSW, { once: true });
+      }
+    })();
   </script>
 </body>
 </html>

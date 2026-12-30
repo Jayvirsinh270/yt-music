@@ -89,57 +89,8 @@ function _buildExploreCardHTML(item) {
 }
 
 function _attachExploreCardHandlers(container) {
-  // Clicking anywhere on card (except buttons) toggles the download options
-  container.querySelectorAll('.explore-card').forEach(card => {
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('button')) return;
-      const expandSection = card.querySelector('.explore-card-expand');
-      const expandBtn = card.querySelector('.explore-expand-btn');
-      const isOpen = !expandSection.classList.contains('hidden');
-
-      container.querySelectorAll('.explore-card-expand').forEach(sec => sec.classList.add('hidden'));
-      container.querySelectorAll('.explore-expand-btn').forEach(btn => btn.classList.remove('active'));
-
-      if (!isOpen) {
-        expandSection.classList.remove('hidden');
-        if (expandBtn) expandBtn.classList.add('active');
-      }
-    });
-  });
-
-  // Stream Audio buttons
-  container.querySelectorAll('.explore-stream-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const vid = btn.dataset.vid;
-      if (_ytCurrentStreamId === vid && _ytCurrentStreamType === 'audio') {
-        togglePlayGlobal();
-        return;
-      }
-      streamYouTubeAudio(vid, btn.dataset.title, btn.dataset.artist, btn.dataset.thumb, parseFloat(btn.dataset.dur) || 0);
-    });
-  });
-
-  // Stream Video buttons
-  container.querySelectorAll('.explore-video-stream-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const vid = btn.dataset.vid;
-      streamYouTubeVideo(vid, btn.dataset.title, btn.dataset.artist, btn.dataset.thumb, parseFloat(btn.dataset.dur) || 0);
-    });
-  });
-
-  // 20s Quick Preview buttons
-  container.querySelectorAll('.explore-preview-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      const card = btn.closest('.explore-card');
-      if (card) {
-        toggleTrackAudioPreview(card, btn);
-      }
-    });
-  });
+  if (!container || container._exploreDelegatedBound) return;
+  container._exploreDelegatedBound = true;
 
   function _cacheOnlineTrack(item) {
     if (!item || !item.id) return;
@@ -152,101 +103,109 @@ function _attachExploreCardHandlers(container) {
     }
   }
 
-  // Play Next buttons
-  container.querySelectorAll('.explore-play-next-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+  function _itemFromBtn(btn) {
+    return {
+      id: `yt:${btn.dataset.vid}`,
+      video_id: btn.dataset.vid,
+      title: btn.dataset.title,
+      artist: btn.dataset.artist,
+      artwork_url: btn.dataset.thumb,
+      duration: parseFloat(btn.dataset.dur) || 0,
+      is_online: true
+    };
+  }
+
+  // Single delegated click listener prevents duplicate bindings on "Load More"
+  // and leaves .explore-preview-btn solely to audio_dsp.js's delegated listener.
+  container.addEventListener('click', (e) => {
+    if (e.target.closest('.explore-preview-btn')) return;
+
+    const streamBtn = e.target.closest('.explore-stream-btn');
+    if (streamBtn) {
       e.stopPropagation();
-      const ytItem = {
-        id: `yt:${btn.dataset.vid}`,
-        video_id: btn.dataset.vid,
-        title: btn.dataset.title,
-        artist: btn.dataset.artist,
-        artwork_url: btn.dataset.thumb,
-        duration: parseFloat(btn.dataset.dur) || 0,
-        is_online: true
-      };
+      const vid = streamBtn.dataset.vid;
+      if (_ytCurrentStreamId === vid && _ytCurrentStreamType === 'audio') {
+        togglePlayGlobal();
+        return;
+      }
+      streamYouTubeAudio(vid, streamBtn.dataset.title, streamBtn.dataset.artist, streamBtn.dataset.thumb, parseFloat(streamBtn.dataset.dur) || 0);
+      return;
+    }
+
+    const videoBtn = e.target.closest('.explore-video-stream-btn');
+    if (videoBtn) {
+      e.stopPropagation();
+      streamYouTubeVideo(videoBtn.dataset.vid, videoBtn.dataset.title, videoBtn.dataset.artist, videoBtn.dataset.thumb, parseFloat(videoBtn.dataset.dur) || 0);
+      return;
+    }
+
+    const playNextBtn = e.target.closest('.explore-play-next-btn');
+    if (playNextBtn) {
+      e.stopPropagation();
+      const ytItem = _itemFromBtn(playNextBtn);
       _cacheOnlineTrack(ytItem);
       if (typeof playNext === 'function') playNext(ytItem);
-    });
-  });
+      return;
+    }
 
-  // Add to Queue buttons
-  container.querySelectorAll('.explore-queue-add-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    const queueAddBtn = e.target.closest('.explore-queue-add-btn');
+    if (queueAddBtn) {
       e.stopPropagation();
-      const ytItem = {
-        id: `yt:${btn.dataset.vid}`,
-        video_id: btn.dataset.vid,
-        title: btn.dataset.title,
-        artist: btn.dataset.artist,
-        artwork_url: btn.dataset.thumb,
-        duration: parseFloat(btn.dataset.dur) || 0,
-        is_online: true
-      };
+      const ytItem = _itemFromBtn(queueAddBtn);
       _cacheOnlineTrack(ytItem);
       if (typeof addToQueue === 'function') addToQueue(ytItem);
-    });
-  });
+      return;
+    }
 
-  // Start Radio buttons
-  container.querySelectorAll('.explore-radio-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    const radioBtn = e.target.closest('.explore-radio-btn');
+    if (radioBtn) {
       e.stopPropagation();
-      const ytItem = {
-        id: `yt:${btn.dataset.vid}`,
-        video_id: btn.dataset.vid,
-        title: btn.dataset.title,
-        artist: btn.dataset.artist,
-        artwork_url: btn.dataset.thumb,
-        duration: parseFloat(btn.dataset.dur) || 0,
-        is_online: true
-      };
+      const ytItem = _itemFromBtn(radioBtn);
       _cacheOnlineTrack(ytItem);
       startTrackRadio(ytItem);
-    });
-  });
+      return;
+    }
 
-  // Expand / Download toggle button
-  container.querySelectorAll('.explore-expand-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    const mp3Btn = e.target.closest('.dl-mp3-btn');
+    if (mp3Btn) {
       e.stopPropagation();
-      const card = btn.closest('.explore-card');
-      const expandSection = card.querySelector('.explore-card-expand');
-      const isOpen = !expandSection.classList.contains('hidden');
+      triggerInstantDownload(mp3Btn.dataset.url, 'audio', 'mp3', '320', mp3Btn.dataset.title);
+      return;
+    }
 
-      container.querySelectorAll('.explore-card-expand').forEach(sec => sec.classList.add('hidden'));
-      container.querySelectorAll('.explore-expand-btn').forEach(b => b.classList.remove('active'));
-
-      if (!isOpen) {
-        expandSection.classList.remove('hidden');
-        btn.classList.add('active');
-      }
-    });
-  });
-
-  // MP3 download buttons
-  container.querySelectorAll('.dl-mp3-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    const mp4Btn = e.target.closest('.dl-mp4-btn');
+    if (mp4Btn) {
       e.stopPropagation();
-      triggerInstantDownload(btn.dataset.url, 'audio', 'mp3', '320', btn.dataset.title);
-    });
-  });
+      triggerInstantDownload(mp4Btn.dataset.url, 'video', 'mp4', 'best', mp4Btn.dataset.title);
+      return;
+    }
 
-  // MP4 download buttons
-  container.querySelectorAll('.dl-mp4-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
+    const customBtn = e.target.closest('.dl-custom-btn');
+    if (customBtn) {
       e.stopPropagation();
-      triggerInstantDownload(btn.dataset.url, 'video', 'mp4', 'best', btn.dataset.title);
-    });
-  });
-
-  // Custom download buttons
-  container.querySelectorAll('.dl-custom-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      $('#download-url').value = btn.dataset.url;
+      $('#download-url').value = customBtn.dataset.url;
       $('#download-sheet').showModal();
-    });
+      return;
+    }
+
+    const expandBtn = e.target.closest('.explore-expand-btn');
+    const card = e.target.closest('.explore-card');
+    if (!card) return;
+    if (e.target.closest('button') && !expandBtn) return;
+
+    e.stopPropagation();
+    const expandSection = card.querySelector('.explore-card-expand');
+    if (!expandSection) return;
+    const targetExpandBtn = expandBtn || card.querySelector('.explore-expand-btn');
+    const isOpen = !expandSection.classList.contains('hidden');
+
+    container.querySelectorAll('.explore-card-expand').forEach(sec => sec.classList.add('hidden'));
+    container.querySelectorAll('.explore-expand-btn').forEach(b => b.classList.remove('active'));
+
+    if (!isOpen) {
+      expandSection.classList.remove('hidden');
+      if (targetExpandBtn) targetExpandBtn.classList.add('active');
+    }
   });
 }
 
@@ -294,6 +253,18 @@ async function searchYouTube(query, append = false) {
     } else {
       resultsContainer.innerHTML = newCardsHTML;
       _attachExploreCardHandlers(resultsContainer);
+      // Smoothly ensure Row 1 sits cleanly above the floating player bar on shorter viewports
+      requestAnimationFrame(() => {
+        const firstCard = resultsContainer.querySelector('.explore-card');
+        const playerBar = document.querySelector('.player-bar');
+        if (firstCard && playerBar) {
+          const cardRect = firstCard.getBoundingClientRect();
+          const barRect = playerBar.getBoundingClientRect();
+          if (barRect.top > 0 && cardRect.bottom > barRect.top - 12) {
+            firstCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+      });
     }
 
     _ytSearchOffset += results.length;
@@ -687,6 +658,8 @@ $('#search').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     const q = $('#search') ? $('#search').value.trim() : '';
     if (q) {
+      document.getElementById('topbar-search-dropdown')?.classList.add('hidden');
+      $('#search')?.setAttribute('aria-expanded', 'false');
       document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
       document.querySelector('[data-view="explore"]')?.classList.add('active');
       document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));

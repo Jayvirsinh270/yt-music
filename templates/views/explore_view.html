@@ -23,20 +23,6 @@
           <button type="button" class="explore-tag" data-q="EDM Festival Drops"><i class="ph-fill ph-headphones"></i> EDM</button>
         </div>
 
-        <!-- Daily Musical Reflection Card -->
-        <div class="explore-quote-card" id="explore-quote-card">
-          <div class="explore-quote-glow"></div>
-          <div class="explore-quote-icon"><i class="ph-fill ph-quotes"></i></div>
-          <div class="explore-quote-content">
-            <span class="explore-quote-badge"><i class="ph-fill ph-sparkle"></i> THOUGHT FOR TODAY</span>
-            <p class="explore-quote-text" id="explore-quote-text">“Where words fail, music speaks.”</p>
-            <cite class="explore-quote-author" id="explore-quote-author">- Hans Christian Andersen</cite>
-          </div>
-          <button type="button" class="explore-quote-refresh-btn" id="explore-quote-refresh-btn" title="Discover another reflection">
-            <i class="ph-bold ph-shuffle"></i>
-          </button>
-        </div>
-
         <div id="explore-loading" class="explore-loading-state hidden">
           <i class="ph ph-spinner-gap spinning"></i>
           <p>Searching YouTube worldwide...</p>
@@ -48,6 +34,20 @@
           <button id="explore-load-more-btn" class="btn-load-more">
             <i class="ph ph-arrow-down"></i>
             <span>Load More</span>
+          </button>
+        </div>
+
+        <!-- Daily Musical Reflection Card (placed below results so Row 1 stays above the player bar) -->
+        <div class="explore-quote-card" id="explore-quote-card">
+          <div class="explore-quote-glow"></div>
+          <div class="explore-quote-icon"><i class="ph-fill ph-quotes"></i></div>
+          <div class="explore-quote-content">
+            <span class="explore-quote-badge"><i class="ph-fill ph-sparkle"></i> THOUGHT FOR TODAY</span>
+            <p class="explore-quote-text" id="explore-quote-text">“Where words fail, music speaks.”</p>
+            <cite class="explore-quote-author" id="explore-quote-author">- Hans Christian Andersen</cite>
+          </div>
+          <button type="button" class="explore-quote-refresh-btn" id="explore-quote-refresh-btn" title="Discover another reflection" aria-label="Discover another reflection">
+            <i class="ph-bold ph-shuffle"></i>
           </button>
         </div>
       </div>

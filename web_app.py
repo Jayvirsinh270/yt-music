@@ -53,6 +53,7 @@ import discord_rpc
 import smart_playlists
 import taste_seeds_service as taste_seeds
 import frequency_matcher as freq_matcher
+import shutdown
 
 # Start Discord Rich Presence background worker
 try:
@@ -127,7 +128,24 @@ def _is_loopback_remote(addr: str) -> bool:
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["TEMPLATES_AUTO_RELOAD"] = os.environ.get("LINUS_DEV", "").strip() in ("1", "true", "yes")
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB max upload
+
+
+@app.context_processor
+def _inject_asset_url():
+    """Auto-appends file mtime (?v=<timestamp>) to /static/ URLs so updates bust browser cache automatically."""
+    static_root = Path(app.static_folder or (ROOT / "static")).resolve()
+
+    def asset_url(filename: str) -> str:
+        clean = filename.lstrip("/")
+        try:
+            mtime = int((static_root / clean).stat().st_mtime)
+            return f"/static/{clean}?v={mtime}"
+        except OSError:
+            return f"/static/{clean}"
+
+    return {"asset_url": asset_url}
 
 # Register modular domain Blueprints
 app.register_blueprint(pages_bp)
@@ -291,6 +309,15 @@ def _log_request(response):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    elif (
+        request.path in ("/", "/mobile", "/m")
+        or (
+            request.path.startswith("/static/")
+            and request.path.endswith((".js", ".css", ".json"))
+        )
+    ):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
 
     return response
 
@@ -891,7 +918,7 @@ def download_progress_sse(job_id):
     """Server-Sent Events stream for real-time progress."""
     def generate():
         prev_status = None
-        while True:
+        while not shutdown.is_shutting_down():
             job = dl.get_job(job_id)
             if not job:
                 yield "data: {\"error\": \"Job not found\"}\n\n"
@@ -913,7 +940,8 @@ def download_progress_sse(job_id):
                 yield f"data: {json.dumps({k: v for k, v in job.items() if k != 'tracks'})}\n\n"
                 prev_status = status
 
-            time.sleep(0.5)
+            if shutdown.SHUTDOWN_EVENT.wait(0.5):
+                break
 
     return Response(
         stream_with_context(generate()),
@@ -1247,9 +1275,11 @@ def youtube_stream(video_id):
         bytes_sent = 0
         current_upstream = upstream
         try:
-            while True:
+            while not shutdown.is_shutting_down():
                 try:
                     for chunk in current_upstream.iter_content(chunk_size=65536):  # 64KB chunks for smooth playback
+                        if shutdown.is_shutting_down():
+                            return
                         if chunk:
                             bytes_sent += len(chunk)
                             try:
@@ -1278,7 +1308,7 @@ def youtube_stream(video_id):
                         try:
                             with open(c_path, "rb") as cf:
                                 cf.seek(start_offset + bytes_sent)
-                                while True:
+                                while not shutdown.is_shutting_down():
                                     buf = cf.read(65536)
                                     if not buf:
                                         break

@@ -198,6 +198,9 @@ function notify(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
 }
+// Expose unified toast API for all desktop modules (settings, auth, command palette, etc.)
+window.notify = notify;
+window.showToast = notify;
 
 function formatTime(s) {
   if (!Number.isFinite(s)) return '0:00';
@@ -362,7 +365,7 @@ function saveSessionBeforeClose() {
         karaoke_enabled: typeof isKaraokeEnabled !== 'undefined' ? isKaraokeEnabled : null,
         hover_preview_enabled: typeof _isHoverPreviewEnabled !== 'undefined' ? _isHoverPreviewEnabled : null,
         chameleon_glow_enabled: typeof _isChameleonGlowEnabled !== 'undefined' ? _isChameleonGlowEnabled : null,
-        sidebar_pinned: typeof isSidebarPinned !== 'undefined' ? isSidebarPinned : null,
+        sidebar_pinned_v2: typeof isSidebarPinned !== 'undefined' ? isSidebarPinned : null,
         fullscreen_mode: typeof currentFsMode !== 'undefined' ? currentFsMode : null,
         custom_theme: (typeof userTheme !== 'undefined' && userTheme) ? sanitizeThemeForStorage(userTheme) : null,
         fs_theme: (typeof fsTheme !== 'undefined' && fsTheme) ? sanitizeThemeForStorage(fsTheme) : null
@@ -393,7 +396,7 @@ function clearLinusBrowserCache(showNotification = false) {
       'linus_custom_theme',
       'linus_fs_theme',
       'linus_vibe',
-      'linus_sidebar_pinned',
+      'linus_sidebar_pinned_v2',
       'linus_radio_mode',
       'linus_autodj_enabled',
       'linus_autodj_duration',
@@ -543,13 +546,9 @@ function hydrate(data) {
     if (typeof userSettings.autodj_enabled === 'boolean' && typeof isAutoDJEnabled !== 'undefined') {
       isAutoDJEnabled = userSettings.autodj_enabled;
     }
-    if (typeof userSettings.sidebar_pinned === 'boolean' && typeof isSidebarPinned !== 'undefined') {
-      isSidebarPinned = userSettings.sidebar_pinned;
-      const sb = $('#sidebar');
-      if (sb) {
-        if (isSidebarPinned) sb.classList.add('pinned');
-        else sb.classList.remove('pinned');
-      }
+    if (typeof userSettings.sidebar_pinned_v2 === 'boolean' && typeof isSidebarPinned !== 'undefined') {
+      isSidebarPinned = userSettings.sidebar_pinned_v2;
+      if (typeof applySidebarPinnedState === 'function') applySidebarPinnedState();
     }
     if (userSettings.tour_completed) {
       try { localStorage.setItem('linus_tour_completed', 'true'); } catch(e) {}
@@ -687,8 +686,11 @@ function hydrate(data) {
 }
 
 // ---- Animated Sidebar & Edge Trigger Architecture -----------
-const _savedSidebarPinPref = localStorage.getItem('linus_sidebar_pinned');
-let isSidebarPinned = _savedSidebarPinPref === null ? (window.innerWidth > 860) : (_savedSidebarPinPref === 'true');
+const _savedSidebarPinPref = (() => {
+  try { return localStorage.getItem('linus_sidebar_pinned_v2'); } catch (e) { return null; }
+})();
+// Sidebar starts hidden (drawer mode) by default on all screen sizes until the user opens it
+let isSidebarPinned = _savedSidebarPinPref === 'true';
 let sidebarIntroTimer = null;
 let hasSidebarIntroPlayed = false;
 
@@ -697,7 +699,7 @@ function applySidebarPinnedState() {
     document.body.classList.add('sidebar-is-pinned');
     $('#sidebar')?.classList.add('sidebar-open');
     $('#sidebar-pin-btn')?.classList.add('pinned');
-    $('#sidebar-pin-btn')?.setAttribute('title', 'Unpin sidebar (auto-hide mode)');
+    $('#sidebar-pin-btn')?.setAttribute('title', 'Unpin sidebar (drawer mode)');
   } else {
     document.body.classList.remove('sidebar-is-pinned');
     $('#sidebar-pin-btn')?.classList.remove('pinned');
@@ -718,8 +720,14 @@ function openSidebar() {
   document.body.classList.add('sidebar-is-open');
 }
 
-function closeSidebar() {
-  if (isSidebarPinned && window.innerWidth > 860) return; // Keep pinned on desktop if preferred
+function closeSidebar(forceClose = false) {
+  if (isSidebarPinned && window.innerWidth > 860 && !forceClose) return;
+  if (forceClose && isSidebarPinned) {
+    isSidebarPinned = false;
+    try { localStorage.setItem('linus_sidebar_pinned_v2', 'false'); } catch (e) {}
+    if (typeof syncUserSettingsToDB === 'function') syncUserSettingsToDB({ sidebar_pinned_v2: false });
+    applySidebarPinnedState();
+  }
   if (sidebarIntroTimer) {
     clearTimeout(sidebarIntroTimer);
     sidebarIntroTimer = null;
@@ -740,14 +748,15 @@ function toggleSidebar() {
 
 function toggleSidebarPin() {
   isSidebarPinned = !isSidebarPinned;
-  try { localStorage.setItem('linus_sidebar_pinned', isSidebarPinned ? 'true' : 'false'); } catch (e) {}
-  if (typeof syncUserSettingsToDB === 'function') syncUserSettingsToDB({ sidebar_pinned: isSidebarPinned });
+  try { localStorage.setItem('linus_sidebar_pinned_v2', isSidebarPinned ? 'true' : 'false'); } catch (e) {}
+  if (typeof syncUserSettingsToDB === 'function') syncUserSettingsToDB({ sidebar_pinned_v2: isSidebarPinned });
   applySidebarPinnedState();
   if (isSidebarPinned) {
     openSidebar();
-    showToast('Sidebar pinned to screen', 'info');
+    notify('Sidebar pinned to screen');
   } else {
-    showToast('Sidebar unpinned (Touch edge to open)', 'info');
+    closeSidebar(false);
+    notify('Sidebar set to auto-hide drawer mode');
   }
 }
 
@@ -756,10 +765,22 @@ function closeMobileSidebar() { closeSidebar(); }
 function openMobileSidebar() { openSidebar(); }
 
 // Trigger handlers
-$('#mobile-menu-btn')?.addEventListener('click', toggleSidebar);
-$('#sidebar-close-btn')?.addEventListener('click', closeSidebar);
-$('#sidebar-backdrop')?.addEventListener('click', closeSidebar);
+$('#mobile-menu-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleSidebar();
+});
+$('#sidebar-close-btn')?.addEventListener('click', () => closeSidebar(true));
+$('#sidebar-backdrop')?.addEventListener('click', () => closeSidebar());
 $('#sidebar-pin-btn')?.addEventListener('click', toggleSidebarPin);
+
+// Clicking anywhere outside an open unpinned sidebar smoothly tucks it back in
+document.addEventListener('click', (e) => {
+  if (isSidebarPinned && window.innerWidth > 860) return;
+  const sb = $('#sidebar');
+  if (!sb || (!sb.classList.contains('sidebar-open') && !sb.classList.contains('mobile-open'))) return;
+  if (sb.contains(e.target) || e.target.closest('#mobile-menu-btn') || e.target.closest('#sidebar-edge-trigger')) return;
+  closeSidebar();
+});
 
 // Floating edge trigger handle (touch or click)
 const edgeTrigger = $('#sidebar-edge-trigger');

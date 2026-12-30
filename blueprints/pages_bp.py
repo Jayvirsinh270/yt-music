@@ -36,8 +36,18 @@ def mobile_view():
 
 @pages_bp.get("/sw.js")
 def service_worker():
-    """Serve the PWA service worker from root scope for full app offline/shell caching."""
-    return send_file(ROOT / "static" / "sw.js", mimetype="application/javascript")
+    """Serve the PWA service worker from root scope with no-cache so browsers always pick up updates."""
+    resp = send_file(ROOT / "static" / "sw.js", mimetype="application/javascript")
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
+
+
+@pages_bp.get("/favicon.ico")
+def favicon():
+    """Serve app icon for browsers requesting /favicon.ico to prevent 404 console errors."""
+    return send_file(ROOT / "static" / "icons" / "icon-192.png", mimetype="image/png")
 
 
 @pages_bp.get("/api/health")

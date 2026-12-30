@@ -95,9 +95,32 @@ def test_connect_sse_stream_emits_state_and_commands():
     assert res.status_code == 200
     assert "text/event-stream" in res.content_type
     body = res.get_data(as_text=True)
-    assert body.startswith("data: ")
+    assert "retry: 1000" in body
+    assert "data: " in body
     assert "Nightcall" in body
     assert '"pause"' in body
+
+
+def test_connect_sse_stream_exits_promptly_on_shutdown():
+    import threading
+
+    import shutdown
+    from web_app import app
+
+    client = app.test_client()
+    shutdown.reset_shutdown()
+    timer = threading.Timer(0.15, shutdown.request_shutdown)
+    timer.start()
+    try:
+        start = time.monotonic()
+        res = client.get("/api/connect/stream?device_id=sse_stop&max_cycles=120")
+        assert res.status_code == 200
+        _ = res.get_data(as_text=True)
+        elapsed = time.monotonic() - start
+        assert elapsed < 2.0, f"SSE stream did not exit promptly on shutdown ({elapsed:.2f}s)"
+    finally:
+        timer.cancel()
+        shutdown.reset_shutdown()
 
 
 def test_connect_api_endpoints():

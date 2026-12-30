@@ -1,11 +1,11 @@
 """Linus Connect cross-device state sync & remote control Blueprint (SQLite + SSE)."""
 
 import json
-import time
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
 
 import connect_service as connect
+import shutdown
 from blueprints.utils import safe_int
 
 connect_bp = Blueprint("connect", __name__)
@@ -93,13 +93,17 @@ def connect_stream():
     if not device_id:
         return jsonify({"error": "device_id query param is required"}), 400
 
-    max_cycles = safe_int(request.args.get("max_cycles", 0), default=0, min_val=0, max_val=1000)
+    # Rotate long-lived SSE streams periodically (~30s default) so idle or zombie tabs
+    # never pin WSGI worker threads indefinitely; EventSource reconnects automatically.
+    raw_max = safe_int(request.args.get("max_cycles", 60), default=60, min_val=0, max_val=1000)
+    max_cycles = raw_max if raw_max > 0 else 60
 
     def _event_stream():
         last_seq = -1
         cycles = 0
         connect.register_heartbeat(device_id, ip_addr=request.remote_addr or "")
-        while True:
+        yield "retry: 1000\n\n"
+        while not shutdown.is_shutting_down():
             cur_state = connect.get_playback_state()
             cmds = connect.get_pending_commands(device_id)
             seq = cur_state.get("seq", 0)
@@ -110,9 +114,10 @@ def connect_stream():
             elif cycles % 15 == 0:
                 yield ": keepalive\n\n"
             cycles += 1
-            if max_cycles and cycles >= max_cycles:
+            if cycles >= max_cycles:
                 break
-            time.sleep(0.5)
+            if shutdown.SHUTDOWN_EVENT.wait(0.5):
+                break
 
     return Response(
         stream_with_context(_event_stream()),

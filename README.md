@@ -63,6 +63,10 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 |:---:|:---:|
 | ![Cinema Stage Anime Backdrop](docs/screenshots/Screenshot%202026-12-02%20105140.png) | ![Cinema Stage Fullscreen View](docs/screenshots/Screenshot%202026-12-02%20105215.png) |
 
+| Eclipse Mode — Floating HUD & Radial Queue | Eclipse Mode — Clean Immersive Stage |
+|:---:|:---:|
+| ![Eclipse Mode Floating HUD](docs/screenshots/eclipse-mode-hud.jpg) | ![Eclipse Mode Clean Immersive Stage](docs/screenshots/eclipse-mode-clean.jpg) |
+
 ---
 
 ## ⚡ Key Features
@@ -100,7 +104,7 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 * **6 Curated Atmospheric Vibes:** *Lo-Fi Cozy*, *Cyber Ecstatic*, *Sunset Sakura*, *Emerald Forest*, *Midnight Ocean*, and *Titanium Noir*.
 * **Cozy Mode:** Transform your listening session with crackling vinyl fireplace ambiance and rain soundscapes.
 * **Ambient Soundscape Mixer:** Layer gentle rain, ocean waves, autumn wind, and fireplace sounds with an integrated sleep timer.
-* **Cinema Fullscreen Player:** 5 reactive visualizer modes (*Stage*, *Vinyl Record*, *Retro 90s Cassette*, *Breathing Halo*, *Clean Minimal*).
+* **Cinema Fullscreen Player:** 6 reactive visualizer modes (*Stage*, *Vinyl Record*, *Retro 90s Cassette*, *Breathing Halo*, *Eclipse*, *Clean Minimal*).
 * **Universal Spotlight Search (`Ctrl + K`):** Lightning-fast command palette for instant track routing, DSP toggles, and view switching.
 
 ### 📱 Ecosystem & Privacy
@@ -370,7 +374,7 @@ Navigate and control playback instantly from anywhere in the app:
 | <kbd>D</kbd> | Toggle Auto-DJ Crossfader mode |
 | <kbd>F</kbd> | Favorite current track / Toggle Fullscreen Player |
 | <kbd>V</kbd> | Cycle Fullscreen Visualizer Mode |
-| <kbd>1</kbd> – <kbd>5</kbd> | Direct visualizer mode switch (Stage, Vinyl, Retro, Halo, Clean) |
+| <kbd>1</kbd> – <kbd>6</kbd> | Direct visualizer mode switch (Stage, Vinyl, Retro, Halo, Eclipse, Clean) |
 | <kbd>Esc</kbd> | Close active modals, Cinema HUD, or Sidebar |
 
 ---

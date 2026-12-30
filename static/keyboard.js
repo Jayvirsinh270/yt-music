@@ -225,8 +225,8 @@ document.addEventListener('keydown', (e) => {
       return;
     }
     if (typeof fsPlayer !== 'undefined' && fsPlayer && fsPlayer.classList.contains('open')) {
-      if (isFsHudLocked) {
-        toggleFsHudLock(false);
+      if (typeof isFsHudLocked !== 'undefined' && isFsHudLocked) {
+        if (typeof toggleFsHudLock === 'function') toggleFsHudLock(false);
         return;
       }
       $('#fs-close')?.click() || fsPlayer.classList.remove('open');

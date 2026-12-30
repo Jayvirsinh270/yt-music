@@ -56,7 +56,7 @@ Whether hosting on a local workstation, a home Raspberry Pi, or a remote VPS, Li
 ## 📸 Screenshots & Demo
 
 <p align="center">
-  <img src="docs/screenshots/Screenshot%202026-12-02%20104721.png" alt="Linus Music Player Cinema Mode Interface" width="100%" />
+  <img src="docs/screenshots/Screenshot%202026-12-02%20104721.png" alt="Linus Music Player Eclipse Mode Interface" width="100%" />
 </p>
 
 | Cinema Stage — Anime Backdrop | Cinema Stage — Fullscreen View |

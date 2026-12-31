@@ -42,6 +42,11 @@
   transition: opacity 0.6s ease;
 }
 
+/* Never render or hit-test Eclipse fixed layers when Fullscreen Player is closed */
+#fs-player:not(.open) #mode-eclipse {
+  display: none;
+}
+
 /* Eclipse root stage */
 #mode-eclipse {
   position: fixed;
@@ -129,7 +134,7 @@
     0 18px 46px rgba(0, 0, 0, 0.72),
     inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -137,6 +142,10 @@
   transition: border-color 0.28s ease;
   will-change: transform;
   outline: none;
+}
+
+#fs-player.open[data-mode="eclipse"] .eclipse-art-wrap {
+  pointer-events: auto;
 }
 
 .eclipse-art-wrap:hover {
@@ -367,11 +376,15 @@
   padding: 0;
   background: transparent;
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
   display: grid;
   place-items: center;
   transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   outline: none;
+}
+
+#fs-player.open[data-mode="eclipse"] .eclipse-wheel-hub {
+  pointer-events: auto;
 }
 
 .eclipse-wheel-hub:hover {
@@ -478,7 +491,7 @@
   -webkit-backdrop-filter: blur(8px);
   color: rgba(255, 255, 255, 0.86);
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
   transform-origin: left center;
   transform:
     rotate(var(--arc-angle, 0deg))
@@ -494,6 +507,10 @@
   text-align: left;
   max-width: 172px;
   outline: none;
+}
+
+#fs-player.open[data-mode="eclipse"] .eclipse-arc-item {
+  pointer-events: auto;
 }
 
 .eclipse-arc-item:hover,

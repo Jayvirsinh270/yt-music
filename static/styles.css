@@ -3418,12 +3418,12 @@ input:checked + .slider-switch:before { transform: translateX(20px); background-
   background: #08080a; color: #fff; overflow: hidden;
   box-sizing: border-box;
   padding: clamp(12px, 2vh, 20px) clamp(16px, 3.5vw, 40px);
-  opacity: 0; pointer-events: none;
-  transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.4s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   transform: scale(0.98);
 }
 .fs-player.open {
-  opacity: 1; pointer-events: auto; transform: scale(1);
+  opacity: 1; visibility: visible; pointer-events: auto; transform: scale(1);
 }
 
 /* ---- Full-Screen Player Backdrop Video & Custom Wallpapers ---- */

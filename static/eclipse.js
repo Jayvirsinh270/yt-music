@@ -643,20 +643,23 @@
   }
 
   function bindEclipseEvents() {
-    // Center disc click toggles play/pause
+    // Center disc click toggles play/pause (only while Eclipse fullscreen is open)
     getEl('eclipse-art-wrap')?.addEventListener('click', (e) => {
+      if (!isEclipseActive()) return;
       e.stopPropagation();
       if (typeof window.togglePlayGlobal === 'function') window.togglePlayGlobal();
     });
 
-    // Bottom-left spinning hub click toggles play/pause
+    // Bottom-left spinning hub click toggles play/pause (only while Eclipse fullscreen is open)
     getEl('eclipse-wheel-hub')?.addEventListener('click', (e) => {
+      if (!isEclipseActive()) return;
       e.stopPropagation();
       if (typeof window.togglePlayGlobal === 'function') window.togglePlayGlobal();
     });
 
-    // Event delegation on curved queue wheel items
+    // Event delegation on curved queue wheel items (only while Eclipse fullscreen is open)
     getEl('eclipse-wheel-arc')?.addEventListener('click', (e) => {
+      if (!isEclipseActive()) return;
       const btn = e.target.closest('.eclipse-arc-item');
       if (!btn) return;
       e.stopPropagation();

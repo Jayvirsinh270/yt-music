@@ -92,15 +92,25 @@ VIDEO_HEIGHTS   = {"144", "240", "360", "480", "720", "1080", "1440", "2160", "b
 def find_cookie_file() -> Path | None:
     """
     Search for a valid YouTube cookies.txt file in standard locations:
-    1. Environment variable YOUTUBE_COOKIE_FILE
+    1. Environment variable YOUTUBE_COOKIE_FILE (absolute or relative to project root)
     2. Project root cookies.txt or youtube_cookies.txt
-    3. downloads/cookies.txt
+    3. cookie/cookies.txt, cookies/cookies.txt, or downloads/cookies.txt
     """
     import os
-    env_path = os.environ.get("YOUTUBE_COOKIE_FILE")
-    if env_path and Path(env_path).is_file():
-        return Path(env_path)
-    for candidate in [ROOT_DIR / "cookies.txt", ROOT_DIR / "youtube_cookies.txt", DOWNLOADS_DIR / "cookies.txt"]:
+    env_path = os.environ.get("YOUTUBE_COOKIE_FILE", "").strip()
+    if env_path:
+        p = Path(env_path)
+        if not p.is_absolute():
+            p = ROOT_DIR / p
+        if p.is_file():
+            return p
+    for candidate in [
+        ROOT_DIR / "cookies.txt",
+        ROOT_DIR / "youtube_cookies.txt",
+        ROOT_DIR / "cookie" / "cookies.txt",
+        ROOT_DIR / "cookies" / "cookies.txt",
+        DOWNLOADS_DIR / "cookies.txt",
+    ]:
         if candidate.is_file():
             return candidate
     return None

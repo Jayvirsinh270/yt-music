@@ -98,3 +98,21 @@ def test_no_stale_browser_caching_headers_and_auto_versioning(client):
     assert "linus_sidebar_pinned" in html
     assert "deleteDatabase" not in html
     assert "linus-shell-v8" in sw_text
+
+
+def test_closed_fullscreen_eclipse_cannot_intercept_clicks():
+    styles_css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    eclipse_css = (ROOT / "static" / "eclipse.css").read_text(encoding="utf-8")
+    eclipse_js = (ROOT / "static" / "eclipse.js").read_text(encoding="utf-8")
+
+    fs_block = re.search(r"\.fs-player\s*\{([^}]*)\}", styles_css)
+    assert fs_block and "visibility: hidden" in fs_block.group(1)
+    assert "#fs-player:not(.open) #mode-eclipse" in eclipse_css
+
+    # Every pointer-events: auto in eclipse.css must be scoped to #fs-player.open[data-mode="eclipse"]
+    for match in re.finditer(r"([^{}]+)\{([^{}]*pointer-events:\s*auto[^{}]*)\}", eclipse_css):
+        selector = match.group(1).strip()
+        assert "#fs-player.open[data-mode=\"eclipse\"]" in selector, (
+            f"Unscoped pointer-events: auto in eclipse.css: {selector}"
+        )
+    assert eclipse_js.count("if (!isEclipseActive()) return;") >= 3
